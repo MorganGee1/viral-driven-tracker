@@ -16,7 +16,8 @@ export function GenLogo() {
   );
 }
 
-export function GenNav({ team }: { team: boolean }) {
+/** `owner`: the spend and access page is the owner's only. */
+export function GenNav({ owner }: { owner: boolean }) {
   const path = usePathname();
   // `short` is what a phone shows, where the full label would wrap
   const item = (href: string, label: string, short = label) => {
@@ -31,7 +32,7 @@ export function GenNav({ team }: { team: boolean }) {
   return (
     <nav className="flex items-center gap-1" aria-label="Generator">
       {item("/generate", "Create")}
-      {team && item("/generate/team", "Spend and access", "Spend")}
+      {owner && item("/generate/team", "Spend and access", "Spend")}
     </nav>
   );
 }

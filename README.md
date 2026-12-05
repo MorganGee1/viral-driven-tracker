@@ -160,7 +160,7 @@ What happens after that:
 ## Generator
 
 Creators make video clips on the team's kie.ai account, at `/generate`. Same Discord sign-in as the tracker.
-Nobody can generate until the team switches them on, every clip is priced before it is sent, and the team sees what each person has spent.
+Nobody can generate, or even see the generator, until the owner switches them on. Every clip is priced before it is sent, and the owner sees what each person has spent.
 
 The screen is laid out the way the tools creators already know are: on the left the model, the pictures, the prompt, the settings and the price; on the right everything they have made.
 
@@ -181,22 +181,27 @@ Things the screen stops before money is spent:
 
 Or the second tab: a start frame (and optionally an end frame) instead of reference pictures. The clip takes its shape from the start frame.
 
-### What the team does (`/generate/team`, "Spend and access")
+### What the owner does (`/generate/team`, "Spend and access")
+
+This page is the owner's only. Team members cannot open it, and cannot switch themselves or anyone else on.
 
 - **Who is spending what**: total for the period, this month against the ceiling, the provider balance, then every person ranked by spend with clips, minutes of video, failed clips and their cap.
-- **Switch someone on**: search anyone who already signs in to the tracker and switch them on. Or make an **invite link** (with its own cap, a maximum number of uses and an expiry) and send it to a group.
-- **Pause** anyone. **Save cap** to give one person their own monthly cap.
-- **Monthly limits** (owner only): the default cap per person, the ceiling for everyone together, and how many clips one person can have rendering at once.
+- **Switch someone on**: search anyone who already signs in to the tracker, type what they may spend a month, switch them on. Or make an **invite link** (with a cap per person, a maximum number of uses and an expiry) and send it to a group.
+- **Pause** anyone. **Save cap** to change one person's monthly cap.
+- **Monthly limits**: the default cap, the ceiling for everyone together, and how many clips one person can have rendering at once.
 - **By model**, and the **latest clips from everyone** with who made each.
+
+Until someone is switched on, the generator does not exist for them: no link in the tracker's sidebar, and opening `/generate` sends them back to the tracker.
 
 ### The money rules (enforced in the database, `supabase/generator.sql`)
 
-- Access is off for everyone except the owner until the team switches a person on. Team members are not on by default either.
+- Access is off for everyone except the owner until the owner switches a person on. Only the owner can do that, set a cap, make an invite link or change a limit. Team members get nothing extra.
+- Switching someone on always comes with a cap. The default cap, for anyone who somehow has none of their own, is one cent: less than the cheapest clip.
 - A clip is booked against the creator's cap before it is sent. If it would take them over their cap, or everyone together over the ceiling, it is refused and nothing is sent. Bookings happen one at a time, so firing ten at once cannot slip under a cap.
 - While a clip renders it counts at its estimate. When it finishes it counts at what the provider says it charged. A failed clip counts as nothing (kie.ai does not charge for failed clips).
 - Only the server can write a clip or its cost. A signed-in person can read their own clips and nothing else, so nobody can lower their own spend or raise their own cap.
 - Months are calendar months in UTC.
-- Starting limits: $50 a person, $1,000 for everyone together, 4 clips rendering at once per person. Change them on the team page.
+- Starting limits: a one cent default cap, $1,000 for everyone together, 4 clips rendering at once per person. Change them on the Spend and access page.
 - The provider account is prepaid, so its balance is a hard stop underneath all of this.
 
 ### Models and prices
@@ -219,7 +224,7 @@ To add a model: add it to `MODELS` in `lib/generate/models.ts` and give it a bra
 2. Vercel > Settings > Environment Variables > add `KIE_API_KEY` (kie.ai > API Key), then redeploy. `SUPABASE_SERVICE_ROLE_KEY` must be set too (it already is if the Amazon Ads API is on).
 3. Optional: `KIE_WEBHOOK_KEY` (kie.ai > Settings > webhook key). With it, the "clip finished" calls kie.ai makes to the site must carry kie's signature.
 4. Optional: `KIE_USD_PER_CREDIT`, if a top-up bonus makes a credit cost less than $0.005.
-5. Open `/generate/team`, set the limits, switch people on.
+5. As the owner, open `/generate/team`, set the limits, switch people on with a cap each.
 
 Until the key is set the generator opens, creators can upload pictures and write prompts, and Generate says it is not switched on yet.
 

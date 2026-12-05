@@ -10,12 +10,14 @@ export const metadata = { title: "Generate", robots: { index: false } };
 export default async function GenerateLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getGenContext();
   if (!ctx) redirect("/login?next=/generate");
+  // Not switched on by the owner: the generator is not shown at all. Back to the tracker.
+  if (!ctx.owner && !ctx.budget?.can_use) redirect("/app");
   const { me } = ctx;
   return (
     <div className="app-theme min-h-screen bg-bg">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-bg px-4 lg:gap-6 lg:px-6">
         <GenLogo />
-        <GenNav team={ctx.team} />
+        <GenNav owner={ctx.owner} />
         <div className="ml-auto flex items-center gap-4 text-sm text-ink-2">
           <Link href="/app" className="hidden transition-colors hover:text-ink sm:block">Tracker</Link>
           <div className="hidden items-center gap-2 md:flex">

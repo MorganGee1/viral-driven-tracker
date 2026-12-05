@@ -5,12 +5,11 @@ import { redirect } from "next/navigation";
 import { getMe } from "@/lib/data";
 import { flashQuery } from "@/lib/flash";
 import { createClient } from "@/lib/supabase/server";
-import { isTeamRole } from "@/lib/util";
 
-// What the team does on the generator's "Spend and access" page: switch people on and off, set caps,
-// make invite links, change the monthly limits. Every write goes through the signed-in person's own
-// database access, so the database is what decides they are allowed (team for access and invites, owner
-// for the limits). These checks here only make the refusal polite.
+// What the owner does on the generator's "Spend and access" page: switch people on and off, set caps,
+// make invite links, change the monthly limits. Nobody else can do any of it, team members included.
+// Every write goes through the signed-in person's own database access, so the database is what decides
+// they are allowed (owner only). The checks here only make the refusal polite.
 
 const HOME = "/generate/team";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,10 +35,10 @@ function done(path: string, message: string): never {
   redirect(withFlash(path, "ok", message));
 }
 
-async function requireTeam() {
+async function requireOwner() {
   const me = await getMe();
   if (!me) redirect("/login?next=/generate/team");
-  if (!isTeamRole(me.role)) redirect("/generate");
+  if (me.role !== "owner") redirect("/app");
   return me;
 }
 
@@ -52,22 +51,23 @@ function dollars(raw: string): number | "" | null {
 }
 
 export async function genGrant(fd: FormData) {
-  const me = await requireTeam();
+  const me = await requireOwner();
   const to = back(fd);
   const id = str(fd, "user_id");
   if (!UUID.test(id)) fail(to, "Pick a person.");
   const cap = dollars(str(fd, "cap"));
-  if (cap === null) fail(to, "The cap has to be a dollar amount, like 50.");
+  // Switching someone on always comes with a cap. Without one they would sit on the default, which is kept at
+  // one cent so that nobody can spend by accident.
+  if (cap === null || cap === "") fail(to, "Give them a monthly cap in dollars, like 50.");
   const supabase = await createClient();
-  const row: Record<string, unknown> = { user_id: id, enabled: true, granted_by: me.id, granted_at: new Date().toISOString() };
-  if (cap !== "") row.cap_usd = cap;
-  const { error } = await supabase.from("gen_access").upsert(row, { onConflict: "user_id" });
+  const { error } = await supabase.from("gen_access")
+    .upsert({ user_id: id, enabled: true, cap_usd: cap, granted_by: me.id, granted_at: new Date().toISOString() }, { onConflict: "user_id" });
   if (error) fail(to, "Could not switch that person on.");
-  done(to, "Switched on. They can generate now.");
+  done(to, `Switched on with a cap of $${cap} a month.`);
 }
 
 export async function genSetEnabled(fd: FormData) {
-  await requireTeam();
+  await requireOwner();
   const to = back(fd);
   const id = str(fd, "user_id");
   const enabled = str(fd, "enabled") === "1";
@@ -79,22 +79,21 @@ export async function genSetEnabled(fd: FormData) {
 }
 
 export async function genSetCap(fd: FormData) {
-  await requireTeam();
+  await requireOwner();
   const to = back(fd);
   const id = str(fd, "user_id");
   if (!UUID.test(id)) fail(to, "Pick a person.");
   const cap = dollars(str(fd, "cap"));
-  if (cap === null) fail(to, "The cap has to be a dollar amount, like 50. Leave it empty to use the default.");
+  if (cap === null || cap === "") fail(to, "The cap has to be a dollar amount, like 50. To stop someone spending, pause them.");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("gen_access").update({ cap_usd: cap === "" ? null : cap }).eq("user_id", id).select("user_id");
+  const { data, error } = await supabase.from("gen_access").update({ cap_usd: cap }).eq("user_id", id).select("user_id");
   if (error || !data?.length) fail(to, "Could not save that cap.");
-  done(to, cap === "" ? "Cap cleared. They are on the default now." : `Cap saved: $${cap} a month.`);
+  done(to, `Cap saved: $${cap} a month.`);
 }
 
 export async function genSaveSettings(fd: FormData) {
-  const me = await requireTeam();
+  const me = await requireOwner();
   const to = back(fd);
-  if (me.role !== "owner") fail(to, "Only the owner can change the monthly limits.");
   const cap = dollars(str(fd, "default_cap"));
   const ceiling = dollars(str(fd, "ceiling"));
   const running = Math.floor(Number(str(fd, "max_running")));
@@ -109,16 +108,16 @@ export async function genSaveSettings(fd: FormData) {
 }
 
 export async function genCreateInvite(fd: FormData) {
-  const me = await requireTeam();
+  const me = await requireOwner();
   const to = back(fd);
   const name = str(fd, "name", 80) || "Generator invite";
   const cap = dollars(str(fd, "cap"));
-  if (cap === null) fail(to, "The cap has to be a dollar amount, like 50. Leave it empty to use the default.");
+  if (cap === null || cap === "") fail(to, "Give the link a monthly cap in dollars, like 50. Everyone who joins with it gets that cap.");
   const days = Number(str(fd, "expires_days"));
   const max = Number(str(fd, "max_uses"));
   const supabase = await createClient();
   const { error } = await supabase.from("gen_invites").insert({
-    name, created_by: me.id, cap_usd: cap === "" ? null : cap,
+    name, created_by: me.id, cap_usd: cap,
     expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
     max_uses: max > 0 ? Math.floor(max) : null,
   });
@@ -127,7 +126,7 @@ export async function genCreateInvite(fd: FormData) {
 }
 
 export async function genSetInviteActive(fd: FormData) {
-  await requireTeam();
+  await requireOwner();
   const to = back(fd);
   const id = str(fd, "id");
   const active = str(fd, "active") === "1";

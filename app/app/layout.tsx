@@ -14,10 +14,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!me) redirect("/login");
   const { brands, products } = await getNav();
   const team = isTeamRole(me.role);
-  // The generator link shows for the team and for creators who have been switched on. If the generator's
-  // tables are not there yet the question simply comes back empty and the link stays hidden.
-  const { data: canGenerate } = team ? { data: true } : await (await createClient()).rpc("gen_can_use");
-  const generator = team || canGenerate === true;
+  // The generator link only shows to people the owner has switched on (and to the owner). Team members who
+  // have not been switched on do not see it at all. If the generator's tables are not there yet the question
+  // simply comes back empty and the link stays hidden.
+  const { data: canGenerate } = await (await createClient()).rpc("gen_can_use");
+  const generator = canGenerate === true;
   return (
     <div className="app-theme flex min-h-screen bg-bg">
       <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">

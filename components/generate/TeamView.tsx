@@ -23,11 +23,11 @@ function Person({ p }: { p: Profile }) {
 }
 
 /**
- * The generator's "Spend and access" page, for the team. Top to bottom it answers:
- * how much has gone, who spent it, who is allowed in, what the limits are, and what is being made.
- * It only draws. The numbers come from lib/generate/team.ts.
+ * The generator's "Spend and access" page. Owner only: nobody else can open it.
+ * Top to bottom it answers: how much has gone, who spent it, who is allowed in, what the limits are,
+ * and what is being made. It only draws. The numbers come from lib/generate/team.ts.
  */
-export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner: boolean; ok?: string; error?: string }) {
+export function TeamView({ data: d, ok, error }: { data: TeamData; ok?: string; error?: string }) {
   const { period, here, defaultCap, ceiling } = d;
   const ceilingUsed = ceiling > 0 ? Math.min(100, (d.monthTotal / ceiling) * 100) : 100;
   return (
@@ -84,7 +84,8 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
       <div>
         <div className="label">People · {d.onCount} switched on</div>
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-2">
-          Biggest spender first. A cap is what one person may spend in a calendar month (UTC). A clip that would go over it is refused before it is sent, so a cap is never passed.
+          Only people on this list can see the generator, and only you can put someone on it. Biggest spender first.
+          A cap is what one person may spend in a calendar month (UTC). A clip that would go over it is refused before it is sent, so a cap is never passed.
           Failed clips cost nothing and do not count.
         </p>
         <div className="mt-4 space-y-2">
@@ -114,7 +115,7 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
                     <form action={genSetCap} className="flex items-center gap-1.5">
                       <input type="hidden" name="user_id" value={r.p.id} /><input type="hidden" name="back" value={here} />
                       <span className="font-mono text-xs text-ink-3">$</span>
-                      <input name="cap" inputMode="decimal" defaultValue={r.ownCap ?? ""} placeholder={String(defaultCap)} aria-label={`Monthly cap for ${r.p.username}`} className="input num w-20 py-1.5 font-mono" />
+                      <input name="cap" inputMode="decimal" required defaultValue={r.ownCap ?? ""} placeholder={String(defaultCap)} aria-label={`Monthly cap for ${r.p.username}`} className="input num w-20 py-1.5 font-mono" />
                       <button className="btn-ghost btn-sm">Save cap</button>
                     </form>
                     <form action={genSetEnabled}>
@@ -127,12 +128,14 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
                   <form action={genGrant} className="flex items-center gap-1.5">
                     <input type="hidden" name="user_id" value={r.p.id} /><input type="hidden" name="back" value={here} />
                     <span className="font-mono text-xs text-ink-3">$</span>
-                    <input name="cap" inputMode="decimal" placeholder="no cap" aria-label="Give the owner a monthly cap" className="input num w-20 py-1.5 font-mono" />
+                    <input name="cap" inputMode="decimal" required placeholder="no cap" aria-label="Give the owner a monthly cap" className="input num w-20 py-1.5 font-mono" />
                     <button className="btn-ghost btn-sm">Set a cap</button>
                   </form>
                 ) : (
-                  <form action={genGrant}>
+                  <form action={genGrant} className="flex items-center gap-1.5">
                     <input type="hidden" name="user_id" value={r.p.id} /><input type="hidden" name="back" value={here} />
+                    <span className="font-mono text-xs text-ink-3">$</span>
+                    <input name="cap" inputMode="decimal" required placeholder="cap" aria-label={`Monthly cap for ${r.p.username}`} className="input num w-20 py-1.5 font-mono" />
                     <button className="btn-ghost btn-sm">Switch on</button>
                   </form>
                 )}
@@ -147,7 +150,7 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
         <div>
           <div className="label">Switch someone on</div>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
-            For people who already sign in to the tracker. {d.offCount} of them are not switched on. Search by name, then switch them on. They start on the default cap.
+            For people who already sign in to the tracker. {d.offCount} of them are not switched on, and none of them can see the generator. Search by name, type what they may spend a month, switch them on.
           </p>
           <form method="get" className="mt-4 flex gap-2">
             {period.key !== "month" && <input type="hidden" name="period" value={period.key} />}
@@ -159,9 +162,11 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
             {d.candidates.map((p) => (
               <div key={p.id} className="card flex items-center justify-between gap-3 p-3">
                 <Person p={p} />
-                <form action={genGrant}>
+                <form action={genGrant} className="flex shrink-0 items-center gap-1.5">
                   <input type="hidden" name="user_id" value={p.id} />
                   <input type="hidden" name="back" value={`${here}${here.includes("?") ? "&" : "?"}q=${encodeURIComponent(d.q)}`} />
+                  <span className="font-mono text-xs text-ink-3">$</span>
+                  <input name="cap" inputMode="decimal" required placeholder="cap" aria-label={`Monthly cap for ${p.username}`} className="input num w-20 py-1.5 font-mono" />
                   <button className="btn-primary btn-sm">Switch on</button>
                 </form>
               </div>
@@ -172,7 +177,7 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
         <div>
           <div className="label">Invite links</div>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
-            For sending to a group. Whoever opens the link and signs in with Discord is switched on, with the link&apos;s cap. Give it a maximum number of uses and switch it off when everyone is in: anyone holding a live link can get in.
+            For sending to a group. Whoever opens the link and signs in with Discord is switched on, with the link&apos;s cap. Anyone holding a live link can get in and spend up to that cap, so give it a maximum number of uses and switch it off when everyone is in.
           </p>
           <div className="mt-4 space-y-3">
             {d.invites.map((i) => {
@@ -184,7 +189,7 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
                     <span className="font-medium">{i.name}</span>
                     <span className={state === "active" ? "pill-live" : "pill-muted"}>{state}</span>
                     <span className="ml-auto font-mono text-xs text-ink-3">
-                      used {i.uses}{i.max_uses !== null ? ` of ${i.max_uses}` : " · no limit"} · {i.cap_usd === null ? "default cap" : `${usd(i.cap_usd)} cap`}
+                      used {i.uses}{i.max_uses !== null ? ` of ${i.max_uses}` : " · no limit"} · {i.cap_usd === null ? `${usd(defaultCap)} cap (default)` : `${usd(i.cap_usd)} cap`}
                       {i.expires_at ? ` · expires ${fmtDay(i.expires_at.slice(0, 10))}` : ""}
                     </span>
                   </div>
@@ -203,8 +208,8 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
             <form action={genCreateInvite} className="grid grid-cols-2 gap-2 rounded-lg border border-dashed border-line-2 p-4">
               <input type="hidden" name="back" value={here} />
               <input name="name" maxLength={80} placeholder="Name, e.g. Serene creators" className="input col-span-2" aria-label="Invite link name" />
-              <input name="cap" inputMode="decimal" placeholder={`Cap in $ (default ${defaultCap})`} className="input" aria-label="Monthly cap for people who join with this link" />
-              <input name="max_uses" type="number" min={1} placeholder="Max uses" className="input" aria-label="Maximum uses" />
+              <input name="cap" inputMode="decimal" required placeholder="Cap per person in $" className="input" aria-label="Monthly cap for people who join with this link" />
+              <input name="max_uses" type="number" min={1} required placeholder="Max uses" className="input" aria-label="Maximum uses" />
               <select name="expires_days" className="select" defaultValue="7" aria-label="Expiry">
                 <option value="1">Expires in 1 day</option><option value="7">Expires in 7 days</option><option value="30">Expires in 30 days</option><option value="">Never expires</option>
               </select>
@@ -219,23 +224,24 @@ export function TeamView({ data: d, owner, ok, error }: { data: TeamData; owner:
         <div>
           <div className="label">Monthly limits</div>
           <p className="mt-2 text-sm leading-relaxed text-ink-2">
-            {owner ? "Only you can change these." : "Only the owner can change these."} The provider balance is the last line of defence: it is prepaid, so it cannot go below zero.
+            The default cap is what someone gets if they are ever switched on without a cap of their own. It is kept at one cent, less than the cheapest clip, so nobody can spend by accident.
+            The provider balance is the last line of defence: it is prepaid, so it cannot go below zero.
           </p>
           <form action={genSaveSettings} className="card mt-4 space-y-3 p-4">
             <input type="hidden" name="back" value={here} />
             <label className="flex items-center justify-between gap-3 text-sm">
               <span className="text-ink-2">Default cap per person, $ a month</span>
-              <input name="default_cap" inputMode="decimal" defaultValue={defaultCap} disabled={!owner} className="input num w-28 py-1.5 font-mono disabled:opacity-60" />
+              <input name="default_cap" inputMode="decimal" defaultValue={defaultCap} className="input num w-28 py-1.5 font-mono" />
             </label>
             <label className="flex items-center justify-between gap-3 text-sm">
               <span className="text-ink-2">Ceiling for everyone together, $ a month</span>
-              <input name="ceiling" inputMode="decimal" defaultValue={ceiling} disabled={!owner} className="input num w-28 py-1.5 font-mono disabled:opacity-60" />
+              <input name="ceiling" inputMode="decimal" defaultValue={ceiling} className="input num w-28 py-1.5 font-mono" />
             </label>
             <label className="flex items-center justify-between gap-3 text-sm">
               <span className="text-ink-2">Clips one person can have rendering at once</span>
-              <input name="max_running" type="number" min={1} max={20} defaultValue={d.maxRunning} disabled={!owner} className="input num w-28 py-1.5 font-mono disabled:opacity-60" />
+              <input name="max_running" type="number" min={1} max={20} defaultValue={d.maxRunning} className="input num w-28 py-1.5 font-mono" />
             </label>
-            {owner && <button className="btn-primary">Save limits</button>}
+            <button className="btn-primary">Save limits</button>
           </form>
         </div>
 

@@ -5,7 +5,10 @@
 -- Safe to run more than once. It adds tables. It changes nothing the tracker already has.
 --
 -- The money rules, in one place:
---   * Nobody can generate until the team switches them on (gen_access). The owner is always on.
+--   * Nobody can generate until the owner switches them on (gen_access). Only the owner can do that:
+--     team members cannot switch themselves or anyone else on. The owner is always on.
+--   * The default cap is one cent, so a person who is switched on without a cap of their own still
+--     cannot spend anything. Giving someone a real cap is the owner's deliberate second step.
 --   * Every clip is priced before it is sent. If it would take the creator past their monthly cap, or the
 --     whole team past the monthly ceiling, it is refused and nothing is sent or charged.
 --   * Only the server writes clips and their cost. A signed-in person can read their own clips and nothing
@@ -17,8 +20,9 @@
 -- =====================================================================
 create table if not exists public.gen_settings (
   id boolean primary key default true check (id),
-  -- what a creator may spend in a month unless they have their own cap
-  default_cap_usd numeric(10,2) not null default 50 check (default_cap_usd >= 0),
+  -- what a person may spend in a month unless the owner gave them their own cap.
+  -- One cent on purpose: less than the cheapest clip, so nobody spends until they are given a cap.
+  default_cap_usd numeric(10,2) not null default 0.01 check (default_cap_usd >= 0),
   -- hard stop for everyone added together in a month
   team_ceiling_usd numeric(10,2) not null default 1000 check (team_ceiling_usd >= 0),
   -- clips one person may have in the queue at once
@@ -26,6 +30,7 @@ create table if not exists public.gen_settings (
   updated_by uuid references public.profiles(id) on delete set null,
   updated_at timestamptz not null default now()
 );
+alter table public.gen_settings alter column default_cap_usd set default 0.01;
 insert into public.gen_settings (id) values (true) on conflict (id) do nothing;
 
 -- =====================================================================
@@ -47,14 +52,14 @@ create table if not exists public.gen_invites (
 create table if not exists public.gen_access (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   enabled boolean not null default true,
-  -- this person's own monthly cap. Empty means the default cap in gen_settings.
+  -- this person's own monthly cap. Empty means the default cap in gen_settings (one cent unless the owner raised it).
   cap_usd numeric(10,2) check (cap_usd is null or cap_usd >= 0),
   invite_id uuid references public.gen_invites(id) on delete set null,
   granted_by uuid references public.profiles(id) on delete set null,
   granted_at timestamptz not null default now()
 );
 
--- True for the owner, and for anyone the team has switched on.
+-- True for the owner, and for anyone the owner has switched on.
 create or replace function public.gen_can_use()
 returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select p.role = 'owner' from public.profiles p where p.id = auth.uid()), false)
@@ -142,37 +147,39 @@ begin
   end loop;
 end $$;
 
--- settings: the team reads them, only the owner changes them
+-- The generator is the owner's to run: only the owner sees the limits, the invite links, who has access and
+-- what everyone has spent, and only the owner changes any of it. Team members get nothing extra here.
+-- settings: owner only
 create policy "gen settings read" on public.gen_settings for select to authenticated
-  using ((select public.is_team()));
+  using ((select public.is_owner()));
 create policy "gen settings owner update" on public.gen_settings for update to authenticated
   using ((select public.is_owner())) with check ((select public.is_owner()));
 
--- invite links: team only
-create policy "gen invites team" on public.gen_invites for all to authenticated
-  using ((select public.is_team())) with check ((select public.is_team()));
+-- invite links: owner only
+create policy "gen invites owner" on public.gen_invites for all to authenticated
+  using ((select public.is_owner())) with check ((select public.is_owner()));
 
--- access: you can see your own row, the team sees and changes all of them
+-- access: you can see your own row. Only the owner sees everyone's, switches people on and sets caps.
 create policy "gen access read" on public.gen_access for select to authenticated
-  using (user_id = (select auth.uid()) or (select public.is_team()));
-create policy "gen access team insert" on public.gen_access for insert to authenticated
-  with check ((select public.is_team()));
-create policy "gen access team update" on public.gen_access for update to authenticated
-  using ((select public.is_team())) with check ((select public.is_team()));
+  using (user_id = (select auth.uid()) or (select public.is_owner()));
+create policy "gen access owner insert" on public.gen_access for insert to authenticated
+  with check ((select public.is_owner()));
+create policy "gen access owner update" on public.gen_access for update to authenticated
+  using ((select public.is_owner())) with check ((select public.is_owner()));
 
--- reference images: your own. The team can look at anyone's. Nobody deletes, so old clips keep their pictures.
+-- reference images: your own. The owner can look at anyone's. Nobody deletes, so old clips keep their pictures.
 create policy "gen refs read" on public.gen_refs for select to authenticated
-  using (owner_id = (select auth.uid()) or (select public.is_team()));
+  using (owner_id = (select auth.uid()) or (select public.is_owner()));
 create policy "gen refs insert" on public.gen_refs for insert to authenticated
   with check (owner_id = (select auth.uid()) and (select public.gen_can_use())
               and path like (select auth.uid())::text || '/%');
 create policy "gen refs update" on public.gen_refs for update to authenticated
   using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
 
--- clips: read your own, the team reads all. No insert, update or delete rule on purpose:
+-- clips: read your own, the owner reads all. No insert, update or delete rule on purpose:
 -- only the server (service role) writes clips and their cost.
 create policy "gen jobs read" on public.gen_jobs for select to authenticated
-  using (owner_id = (select auth.uid()) or (select public.is_team()));
+  using (owner_id = (select auth.uid()) or (select public.is_owner()));
 
 -- A creator may rename or archive a reference image, never move it to another file or person.
 create or replace function public.gen_refs_guard()
@@ -201,7 +208,7 @@ drop policy if exists "gen refs files read" on storage.objects;
 drop policy if exists "gen refs files upload" on storage.objects;
 create policy "gen refs files read" on storage.objects for select to authenticated
   using (bucket_id = 'gen-refs'
-         and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_team())));
+         and ((storage.foldername(name))[1] = (select auth.uid())::text or (select public.is_owner())));
 create policy "gen refs files upload" on storage.objects for insert to authenticated
   with check (bucket_id = 'gen-refs'
               and (storage.foldername(name))[1] = (select auth.uid())::text
@@ -312,7 +319,7 @@ returns jsonb language sql stable security definer set search_path = public as $
   from calc;
 $$;
 
--- Spend per person for a date range. The team gets everyone, a creator gets their own row.
+-- Spend per person for a date range. The owner gets everyone, anyone else gets their own row.
 drop function if exists public.gen_spend(timestamptz, timestamptz);
 create function public.gen_spend(p_from timestamptz default null, p_to timestamptz default null)
 returns table (owner_id uuid, clips bigint, failed bigint, seconds bigint, usd numeric, last_at timestamptz)
@@ -376,7 +383,7 @@ begin
 
   select * into acc from public.gen_access where user_id = me;
   if found then
-    -- already has a row: an invite never switches a paused person back on. Only the team does that.
+    -- already has a row: an invite never switches a paused person back on. Only the owner does that.
     if acc.enabled then
       return jsonb_build_object('ok', true, 'already', true);
     end if;
