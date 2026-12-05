@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Brand, Product } from "@/lib/data";
 
-export function Sidebar({ brands, products, isTeam }: { brands: Brand[]; products: Product[]; isTeam: boolean }) {
+export function Sidebar({ brands, products, isTeam, showGenerator = false }: { brands: Brand[]; products: Product[]; isTeam: boolean; showGenerator?: boolean }) {
   const path = usePathname();
   const item = (href: string, label: string, opts: { sub?: boolean; dim?: boolean } = {}) => {
     const active = path === href || (href !== "/app" && path.startsWith(href));
@@ -19,6 +19,7 @@ export function Sidebar({ brands, products, isTeam }: { brands: Brand[]; product
       <div className="space-y-0.5">
         {item("/app", "Home")}
         {isTeam && item("/app/team", "Team")}
+        {showGenerator && item("/generate", "Generator")}
       </div>
       <div className="label mt-6 mb-2 px-3">{isTeam ? "Brands" : "Your products"}</div>
       {brands.length === 0 && <div className="px-3 font-mono text-xs text-ink-3">{isTeam ? "No brands yet" : "Nothing yet"}</div>}

@@ -99,6 +99,12 @@
   }
   .receipt-rule { @apply my-3 border-t border-dashed border-ink-3/50; }
 
+  /* Generator: the length slider, and the bar that slides while a clip renders. */
+  .gen-range { accent-color: var(--color-ink); height: 1.25rem; cursor: pointer; }
+  .gen-run { animation: gen-run 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+  @keyframes gen-run { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
+  @media (prefers-reduced-motion: reduce) { .gen-run { animation: none; } }
+
   .prose-legal h2 { @apply mt-10 mb-3 text-xl font-medium text-ink; }
   .prose-legal h3 { @apply mt-6 mb-2 text-base font-medium text-ink; }
   .prose-legal p, .prose-legal li { @apply text-ink-2 leading-relaxed; }

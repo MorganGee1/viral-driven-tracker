@@ -5,7 +5,8 @@ export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const isApp = request.nextUrl.pathname.startsWith("/app");
+  // the signed-in parts of the site: the tracker (/app) and the generator (/generate)
+  const isApp = request.nextUrl.pathname.startsWith("/app") || request.nextUrl.pathname.startsWith("/generate");
 
   // Public site must always load, even before Supabase is configured.
   if (!url || !key) {

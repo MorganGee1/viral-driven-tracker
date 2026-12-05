@@ -6,6 +6,7 @@ Built from the "In-House Tracking Software" doc (Basic tab). Operated by Viral D
 - Public site (what Amazon's reviewer sees): `/`, `/services`, `/about`, `/contact`, `/privacy`, `/terms`
 - App (Discord sign-in only): `/app`
 - Invite links: `/join/<code>`
+- Generator (invite only, same Discord sign-in): `/generate`. See "Generator" below.
 
 Stack: Next.js 15, Supabase (Postgres + Discord sign-in), Tailwind 4, Vercel.
 
@@ -155,6 +156,89 @@ What happens after that:
 - Only the team and the server can write a deep link. Creators cannot change their own.
 - Links that come out tagged the moment a creator makes them (once a brand has a tag template) get their deep link instantly only if `SUPABASE_SERVICE_ROLE_KEY` is set. Without it they wait for the next team action or the nightly job.
 - Switching deep links off sends creators back to the plain Amazon link. Deep links already posted keep working.
+
+## Generator
+
+Creators make video clips on the team's kie.ai account, at `/generate`. Same Discord sign-in as the tracker.
+Nobody can generate until the team switches them on, every clip is priced before it is sent, and the team sees what each person has spent.
+
+The screen is laid out the way the tools creators already know are: on the left the model, the pictures, the prompt, the settings and the price; on the right everything they have made.
+
+### What a creator does
+
+1. Picks a model (Seedance 2.5, Wan 3.0 or MAGI-2). Each shows its price per second.
+2. Adds pictures: character sheets, location plates, an opening frame. Upload, drop or paste. Every picture is shrunk to a 2048px JPEG in the browser first, so there is never a "wrong file type" or "too big" error, and it is kept in their library so it is uploaded once and reused.
+3. Pastes the prompt. Each `@Image1`, `@Image2` in it is tinted: purple if that picture is attached, red if it is not.
+4. Checks length, resolution, shape, sound and how many clips. The price is on the button.
+5. Presses Generate. The clip shows as rendering, then plays. Download, or press Reuse to load its prompt, pictures and settings back in.
+
+Things the screen stops before money is spent:
+
+- The prompt names a picture that is not attached ("@Image6" with five pictures). Generate is blocked.
+- The prompt's first line says one thing ("9:16 vertical, 12s") and the settings say another (16:9, 15s). A warning with a one-press "Match the prompt".
+- A picture is the wrong shape for the chosen model (Seedance needs between 2:5 and 5:2, and MAGI-2 is held to the same until its real limits are known).
+- The run costs more than the creator has left this month. Generate is blocked and says how much is left.
+
+Or the second tab: a start frame (and optionally an end frame) instead of reference pictures. The clip takes its shape from the start frame.
+
+### What the team does (`/generate/team`, "Spend and access")
+
+- **Who is spending what**: total for the period, this month against the ceiling, the provider balance, then every person ranked by spend with clips, minutes of video, failed clips and their cap.
+- **Switch someone on**: search anyone who already signs in to the tracker and switch them on. Or make an **invite link** (with its own cap, a maximum number of uses and an expiry) and send it to a group.
+- **Pause** anyone. **Save cap** to give one person their own monthly cap.
+- **Monthly limits** (owner only): the default cap per person, the ceiling for everyone together, and how many clips one person can have rendering at once.
+- **By model**, and the **latest clips from everyone** with who made each.
+
+### The money rules (enforced in the database, `supabase/generator.sql`)
+
+- Access is off for everyone except the owner until the team switches a person on. Team members are not on by default either.
+- A clip is booked against the creator's cap before it is sent. If it would take them over their cap, or everyone together over the ceiling, it is refused and nothing is sent. Bookings happen one at a time, so firing ten at once cannot slip under a cap.
+- While a clip renders it counts at its estimate. When it finishes it counts at what the provider says it charged. A failed clip counts as nothing (kie.ai does not charge for failed clips).
+- Only the server can write a clip or its cost. A signed-in person can read their own clips and nothing else, so nobody can lower their own spend or raise their own cap.
+- Months are calendar months in UTC.
+- Starting limits: $50 a person, $1,000 for everyone together, 4 clips rendering at once per person. Change them on the team page.
+- The provider account is prepaid, so its balance is a hard stop underneath all of this.
+
+### Models and prices
+
+List prices on kie.ai on 5 December 2026, in US dollars per second of finished video, with picture references only. They live in `lib/generate/models.ts`.
+
+| Model | 480p | 720p | 1080p | Length | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Seedance 2.5 (ByteDance) | $0.14 | $0.315 | $0.79 | 4 to 30s | The team's prompt template is written for it. |
+| Wan 3.0 (Alibaba) | $0.04 | $0.08 | $0.16 | 2 to 30s | |
+| MAGI-2 (Sand AI) | | | $0.088 | 4 to 30s | 1080p only. |
+
+A 12 second clip: Seedance 720p $3.78, Wan 720p $0.96, MAGI-2 $1.06.
+
+To add a model: add it to `MODELS` in `lib/generate/models.ts` and give it a branch in `buildTask` in `lib/generate/kie.ts`. Nothing else changes.
+
+### Switching it on
+
+1. Supabase > SQL Editor > paste all of `supabase/generator.sql` > Run. Safe to run again. It adds tables and a private storage bucket (`gen-refs`). It changes nothing the tracker has.
+2. Vercel > Settings > Environment Variables > add `KIE_API_KEY` (kie.ai > API Key), then redeploy. `SUPABASE_SERVICE_ROLE_KEY` must be set too (it already is if the Amazon Ads API is on).
+3. Optional: `KIE_WEBHOOK_KEY` (kie.ai > Settings > webhook key). With it, the "clip finished" calls kie.ai makes to the site must carry kie's signature.
+4. Optional: `KIE_USD_PER_CREDIT`, if a top-up bonus makes a credit cost less than $0.005.
+5. Open `/generate/team`, set the limits, switch people on.
+
+Until the key is set the generator opens, creators can upload pictures and write prompts, and Generate says it is not switched on yet.
+
+`generate.viraldrivenmedia.com` is a short way in: once that domain is added to the Vercel project it sends people to `/generate` on the main address (sign-in lives on one address, so the generator does too).
+
+### How a clip travels
+
+1. `app/api/generate/submit` checks who is asking, checks the request against the model's limits, checks the pictures are theirs, books the clip (`gen_reserve`), then sends it to kie.ai.
+2. kie.ai renders it and calls `app/api/generate/callback`. That call is only a nudge: the site then asks kie.ai directly for the clip's state and charge, and writes those down. As a safety net, the creator's screen also asks every few seconds while something is rendering, and anything that has been quiet too long is checked directly.
+3. The finished file stays on kie.ai's servers for 14 days. The card says the last day to download it.
+
+`lib/generate/kie.ts` is the only file that talks to kie.ai.
+
+### What has and has not been run
+
+- The database rules were run on a local Postgres with a stand-in for Supabase, as an owner, a team member, a creator, a paused creator and a signed-out visitor: caps, the ceiling, the queue limit, failed clips not counting, invite links, and every "cannot" in the list above.
+- Prices, limits, prompt reading and the request built for each model and mode were checked by script against kie.ai's published examples.
+- **No clip has been sent to kie.ai from this code**, because there was no key when it was written. The request shapes for Seedance 2.5 and Wan 3.0 come from kie.ai's API docs. MAGI-2's doc pages would not load that day, so its fields come from kie.ai's model page and a third-party write-up: treat MAGI-2 as unproven until one clip has run. Expect a short fix-up the first time each model meets the real thing.
+- Reference videos and reference audio are not offered yet (pictures only). kie.ai bills reference video seconds on top, so that needs its own pricing before it is switched on.
 
 ## Security
 

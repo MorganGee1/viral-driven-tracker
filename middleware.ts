@@ -15,7 +15,10 @@ function moveToRealAddress(request: NextRequest) {
   let real: URL;
   try { real = new URL(SITE.url); } catch { return null; }
   if (!host || host === real.host.toLowerCase()) return null;
-  return NextResponse.redirect(new URL(request.nextUrl.pathname + request.nextUrl.search, real.origin), 307);
+  // generate.viraldrivenmedia.com is the short way in to the generator. Sign-in lives on the real address,
+  // so it lands there too: the front page of the short address opens the generator.
+  const path = host.startsWith("generate.") && request.nextUrl.pathname === "/" ? "/generate" : request.nextUrl.pathname;
+  return NextResponse.redirect(new URL(path + request.nextUrl.search, real.origin), 307);
 }
 
 export async function middleware(request: NextRequest) {
@@ -24,12 +27,13 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // The bars at the top of an app page take their text from the address. Only show text the app itself
   // signed: anything else (a link someone wrote by hand) loses its message before the page is built.
-  if (request.method === "GET" && path.startsWith("/app") && !(await flashAllowed(request.nextUrl.searchParams))) {
+  const signedInArea = path.startsWith("/app") || path.startsWith("/generate");
+  if (request.method === "GET" && signedInArea && !(await flashAllowed(request.nextUrl.searchParams))) {
     const clean = request.nextUrl.clone();
     for (const k of ["ok", "error", "sig"]) clean.searchParams.delete(k);
     return NextResponse.redirect(clean, 307);
   }
-  const needsSession = path.startsWith("/app") || path === "/login" || path.startsWith("/join");
+  const needsSession = signedInArea || path === "/login" || path.startsWith("/join");
   return needsSession ? updateSession(request) : NextResponse.next();
 }
 
