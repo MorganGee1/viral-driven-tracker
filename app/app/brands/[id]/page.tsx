@@ -1,150 +1,213 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getAmazonStatus, getBonus, getBrand, getConnectLink, getDailyTotals, getDataThrough, getMe, getNav, getProductTotals } from "@/lib/data";
-import { appConfigured, asApp } from "@/lib/amazon";
-import { getOrigin } from "@/lib/origin";
-import { addProduct, updateBrand } from "@/lib/actions";
-import { AmazonConnection } from "@/components/app/AmazonConnection";
+import { notFound } from "next/navigation";
+import {
+  getAmazonStatus, getBrand, getBrandMembers, getCatalog, getDataThrough, getLinkTotals, getLinks, getMe, getNav, getProductTotals, getProfilesByIds,
+  type Brand,
+} from "@/lib/data";
+import { AutoForm } from "@/components/app/AutoForm";
+import { CreatorProducts } from "@/components/app/CreatorProducts";
+import { Delta } from "@/components/app/Delta";
 import { Flash } from "@/components/app/Flash";
-import { DayChart } from "@/components/app/Charts";
-import { ZERO, conversion, currencyFor, daySeries, fmtDay, isTeamRole, money, num, resolvePeriod, share, sumTotals } from "@/lib/util";
+import { Hero, StatStrip, trendStats } from "@/components/app/Hero";
+import { Icon } from "@/components/app/Icon";
+import { Page, SectionHead } from "@/components/app/Page";
+import { PeriodSelect } from "@/components/app/PeriodSelect";
+import { loadTrend } from "@/lib/trend";
+import { ZERO, addTotals, anchorPeriod, conversion, currencyFor, initials, isTeamRole, money, num, resolvePeriod, salesLabel, share, type Period, type Totals } from "@/lib/util";
 
-export default async function BrandPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+type SP = { period?: string; from?: string; to?: string; ok?: string; error?: string };
+
+export default async function BrandPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
   const sp = await searchParams;
   const me = (await getMe())!;
-  if (!isTeamRole(me.role)) redirect("/app");
   const brand = await getBrand(id);
   if (!brand) notFound();
+  return isTeamRole(me.role) ? <TeamBrand brand={brand} sp={sp} /> : <CreatorBrand brand={brand} sp={sp} />;
+}
+
+const filters = (period: Period, sp: SP) => (
+  <AutoForm className="flex flex-wrap items-center gap-2">
+    <PeriodSelect period={period} withDates from={sp.from} to={sp.to} compact />
+  </AutoForm>
+);
+
+// =====================================================================
+// Creator: my numbers for this brand, and its products to pick from
+// =====================================================================
+async function CreatorBrand({ brand, sp }: { brand: Brand; sp: SP }) {
   const cur = currencyFor(brand.marketplace);
-  const products = (await getNav()).products.filter((p) => p.brand_id === id);
-  const month = resolvePeriod({});
-  const d30 = resolvePeriod({ period: "30d" });
-
-  const [monthTotals, d30Totals, daily, bonus, through, amazon, connectLink, origin] = await Promise.all([
-    getProductTotals(month.from, month.to),
-    getProductTotals(d30.from, d30.to),
-    getDailyTotals({ brand: id, from: d30.from, to: d30.to }),
-    getBonus({ brand: id, from: month.from, to: month.to }),
-    getDataThrough({ brand: id }),
-    getAmazonStatus(id),
-    // the connect link only matters when the app this brand connects through has its keys on the site
-    appConfigured(asApp(brand.amazon_app)) ? getConnectLink(id) : null,
-    getOrigin(),
+  const [through, catalog, links] = await Promise.all([getDataThrough({ brand: brand.id }), getCatalog(), getLinks({ brand: brand.id })]);
+  const period = anchorPeriod(resolvePeriod(sp, undefined, "30d"), through);
+  const label = salesLabel(period, `Your ${brand.name} sales`);
+  const [trend, totals] = await Promise.all([
+    loadTrend({ scope: { brand: brand.id }, period, through, cur, heading: label }),
+    getProductTotals(period.from, period.to),
   ]);
-  const m = sumTotals(products.map((p) => monthTotals.get(p.id) ?? ZERO));
-  const t30 = sumTotals(products.map((p) => d30Totals.get(p.id) ?? ZERO));
-  const byDay = new Map(daily.map((d) => [d.day, d]));
-  const days = daySeries(d30.from!, through && through >= d30.from! && through < d30.to! ? through : d30.to!);
-  const rows = [...products].sort((a, b) =>
-    (a.status === b.status ? (monthTotals.get(b.id)?.sales ?? 0) - (monthTotals.get(a.id)?.sales ?? 0) : a.status === "active" ? -1 : 1));
-  const back = `/app/brands/${id}`;
-
-  // A brand that is not connected yet needs connecting before anything else, so that box leads the page.
-  // Once connected it moves below the numbers, with the rest of the brand's setup.
-  const connected = amazon.connected && !!amazon.advertiser_id;
-  const admin = (
-    <div className={`grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] ${connected ? "mt-8" : "mt-6"}`}>
-      <AmazonConnection brand={brand} amazon={amazon} connectLink={connectLink} origin={origin} back={back} />
-      <div className="space-y-4">
-      <form action={addProduct} className="card space-y-3 p-5">
-        <div className="label">Add a product</div>
-        <input type="hidden" name="brand_id" value={id} />
-        <input type="hidden" name="back" value={back} />
-        <input name="name" required maxLength={80} placeholder="Product name, e.g. Lash Serum" className="input" />
-        <input name="page_url" required placeholder="Amazon page, e.g. https://www.amazon.com/dp/B0XXXXXXXX" className="input" />
-        <input name="page_name" maxLength={80} placeholder="Name for that Amazon page (optional)" className="input" />
-        <button className="btn-primary w-full">Add product</button>
-        <p className="font-mono text-xs leading-relaxed text-ink-3">You can add more Amazon pages to a product later in its Settings.</p>
-      </form>
-      <form action={updateBrand} className="card space-y-3 p-5">
-        <div className="label">Brand details</div>
-        <input type="hidden" name="id" value={id} />
-        <input type="hidden" name="back" value={back} />
-        <input name="name" required maxLength={80} defaultValue={brand.name} className="input" aria-label="Brand name" />
-        <select name="marketplace" className="select" defaultValue={brand.marketplace} aria-label="Amazon marketplace">
-          {["US", "UK", "CA", "DE", "FR", "IT", "ES"].map((mk) => <option key={mk} value={mk}>{mk}</option>)}
-        </select>
-        <button className="btn-ghost w-full">Save brand</button>
-      </form>
-      </div>
-    </div>
+  const items = catalog.filter((c) => c.brand_id === brand.id);
+  const live = new Map<string, number>();
+  for (const l of links) if (!l.archived_at) live.set(l.product_id, (live.get(l.product_id) ?? 0) + 1);
+  const picked = items.filter((i) => i.joined).length;
+  return (
+    <Page className="space-y-8">
+      <Flash ok={sp.ok} error={sp.error} />
+      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)} />
+      {picked > 0 && <StatStrip stats={trendStats(trend, cur).filter((s) => s.label !== "Units")} />}
+      <section className="space-y-4">
+        <SectionHead title={`${brand.name} products`}
+          note={picked === 0 ? "Pick the ones you want to promote. You can add more whenever you like." : `You promote ${num(picked)} of ${num(items.length)}. Press Promote this to add another.`} />
+        <CreatorProducts items={items} totals={totals} liveLinks={live} cur={cur} back={`/app/brands/${brand.id}`} />
+      </section>
+    </Page>
   );
+}
+
+// =====================================================================
+// Team: the whole brand
+// =====================================================================
+async function TeamBrand({ brand, sp }: { brand: Brand; sp: SP }) {
+  const id = brand.id;
+  const cur = currencyFor(brand.marketplace);
+  const [through, nav, members, amazon] = await Promise.all([getDataThrough({ brand: id }), getNav(), getBrandMembers(id), getAmazonStatus(id)]);
+  const products = nav.products.filter((p) => p.brand_id === id);
+  const period = anchorPeriod(resolvePeriod(sp, undefined, "30d"), through);
+  const label = salesLabel(period);
+  const [trend, productTotals, links, linkTotals] = await Promise.all([
+    loadTrend({ scope: { brand: id }, period, through, cur, heading: `${brand.name}: ${label}`, withBonus: true }),
+    getProductTotals(period.from, period.to),
+    getLinks({ brand: id }),
+    getLinkTotals({ brand: id, from: period.from, to: period.to }),
+  ]);
+  const before = trend.prev ? await getProductTotals(trend.prev.from, trend.prev.to) : null;
+
+  const rows = products
+    .map((p) => ({ p, t: productTotals.get(p.id) ?? ZERO, b: before?.get(p.id) }))
+    .filter((r) => r.p.status === "active" || r.t.sales > 0 || r.t.clicks > 0)
+    .sort((a, b) => b.t.sales - a.t.sales || b.t.clicks - a.t.clicks || a.p.name.localeCompare(b.p.name));
+  const top = Math.max(...rows.map((r) => r.t.sales), 0);
+
+  // who sold it, across every product of the brand
+  const per = new Map<string, { t: Totals; products: Set<string> }>();
+  for (const l of links) {
+    const c = per.get(l.owner_id) ?? { t: ZERO, products: new Set<string>() };
+    const lt = linkTotals.get(l.id);
+    if (lt) { c.t = addTotals(c.t, lt); if (lt.sales > 0 || lt.clicks > 0) c.products.add(l.product_id); }
+    per.set(l.owner_id, c);
+  }
+  const ranked = [...per.entries()].filter(([, c]) => c.t.sales > 0 || c.t.purchases > 0).sort((a, b) => b[1].t.sales - a[1].t.sales || b[1].t.purchases - a[1].t.purchases);
+  const profiles = await getProfilesByIds(ranked.slice(0, 6).map(([cid]) => cid));
+  const creatorCount = new Set([...members.map((m) => m.creator_id), ...links.map((l) => l.owner_id)]).size;
+
+  const connected = (amazon.connected && !!amazon.advertiser_id) || !!brand.tag_template;
+  const live = products.filter((p) => p.status === "active").length;
+  const setup = !connected || live === 0 || members.length === 0;
+  const keep = period.key === "custom" ? `?from=${period.from}&to=${period.to}` : period.key !== "30d" ? `?period=${period.key}` : "";
+  const th = "pb-2 pl-4 text-right text-[13px] font-normal text-ink-3 whitespace-nowrap";
+  const td = "num py-3 pl-4 text-right text-sm whitespace-nowrap";
 
   return (
-    <div className="mx-auto max-w-6xl">
+    <Page className="space-y-8">
       <Flash ok={sp.ok} error={sp.error} />
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-3xl font-medium">{brand.name}</h1>
-        <span className="pill-muted">{brand.marketplace}</span>
-        <a href="#amazon" className={connected || brand.tag_template ? "pill-live" : "pill border-amber/40 text-amber"}>
-          {connected ? "Amazon connected" : brand.tag_template ? "tags automatic" : "Amazon not connected"}
-        </a>
-        <span className="ml-auto font-mono text-xs text-ink-3">
-          {through ? `Data through ${fmtDay(through, { day: "numeric", month: "short", year: "numeric" })} · Los Angeles days` : "No sales data yet"}
-        </span>
-      </div>
 
-      {!connected && admin}
-      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="card p-6">
-          <div className="label">Total sales · this month</div>
-          <div className="big-number mt-2 text-5xl font-medium tracking-[-0.02em]">{money(m.sales, cur)}</div>
-          <div className="mt-2 font-mono text-xs text-ink-3">Includes brand halo · {fmtDay(month.from)} to {fmtDay(month.to)}</div>
-          {bonus > 0 && (
-            <div className="mt-4 flex max-w-sm items-baseline gap-2 font-mono text-xs">
-              <span className="shrink-0 text-ink-2">Brand Referral Bonus · team only</span>
-              <span className="leader" />
-              <span className="num shrink-0 text-ink">{money(bonus, cur)}</span>
-            </div>
-          )}
-        </div>
-        <div className="card p-6">
-          <div className="label">Total sales · last 30 days</div>
-          <div className="big-number mt-2 text-5xl font-medium tracking-[-0.02em]">{money(t30.sales, cur)}</div>
-          <div className="mt-2 font-mono text-xs text-ink-3">{fmtDay(d30.from)} to {fmtDay(d30.to)}</div>
-        </div>
-      </div>
+      {setup && (
+        <ol className="card divide-y divide-line">
+          <li className="px-5 py-5 sm:px-6">
+            <h2 className="text-xl font-medium">Three things before {brand.name} can sell</h2>
+            <p className="mt-1 text-sm text-ink-3">Once all three are done this box goes away.</p>
+          </li>
+          <SetupStep n={1} done={connected} title="Connect Amazon Ads" text="So every link is tagged the moment it is made and sales come in every night."
+            href={`/app/brands/${id}/settings#amazon`} action="Connect Amazon" />
+          <SetupStep n={2} done={live > 0} title="Add a product" text="A name and the Amazon page its links open." href={`/app/brands/${id}/products?new=1`} action="Add a product" />
+          <SetupStep n={3} done={members.length > 0} title="Invite creators" text="One link for the whole brand. Creators join, then pick the products they want to promote."
+            href={`/app/brands/${id}/creators?invite=1`} action="Invite creators" />
+        </ol>
+      )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {([
-          ["Purchases", num(m.purchases), num(t30.purchases)],
-          ["Units", num(m.units), num(t30.units)],
-          ["Clicks", num(m.clicks), num(t30.clicks)],
-          ["Conversion", conversion(m.purchases, m.clicks), conversion(t30.purchases, t30.clicks)],
-        ] as const).map(([label, a, b]) => (
-          <div key={label} className="card p-4">
-            <div className="label">{label} · this month</div>
-            <div className="big-number mt-1 text-2xl font-medium">{a}</div>
-            <div className="mt-1 font-mono text-xs text-ink-3">last 30 days: {b}</div>
+      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)}
+        note={`From ${num(creatorCount)} ${creatorCount === 1 ? "creator" : "creators"} across ${num(live)} ${live === 1 ? "product" : "products"}. Sales include brand halo.`} />
+      <StatStrip stats={trendStats(trend, cur, { bonus: true })} />
+
+      <section className="card p-5 sm:p-6">
+        <SectionHead title="By product" right={<Link href={`/app/brands/${id}/products`} className="btn-ghost btn-sm">All products</Link>} />
+        {rows.length === 0 ? <p className="mt-4 text-sm text-ink-2">No products yet. <Link href={`/app/brands/${id}/products?new=1`} className="underline underline-offset-4">Add the first one.</Link></p> : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[36rem] border-collapse">
+              <thead>
+                <tr>
+                  <th scope="col" className="pb-2 text-left text-[13px] font-normal text-ink-3">Product</th>
+                  <th scope="col" className={th}>Sales</th>
+                  <th scope="col" className={th}>{trend.compare ? `vs ${trend.compare}` : ""}</th>
+                  <th scope="col" className={th}>Share</th>
+                  <th scope="col" className={th}>Purchases</th>
+                  <th scope="col" className={th}>Clicks</th>
+                  <th scope="col" className={th}>Conversion</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ p, t, b }) => (
+                  <tr key={p.id} className="border-t border-line">
+                    <th scope="row" className="py-3 text-left font-normal">
+                      <Link href={`/app/products/${p.id}${keep}`} className="group flex items-center gap-3">
+                        <span className="tile h-9 w-9 text-xs">{initials(p.name)}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[15px] font-medium underline-offset-4 group-hover:underline">{p.name}{p.status === "archived" && <span className="pill-muted ml-2">archived</span>}</span>
+                          <span className="mt-1.5 block h-1 w-28 overflow-hidden rounded-full bg-line sm:w-44"><span className="block h-full rounded-full bg-ink" style={{ width: `${top > 0 ? (t.sales / top) * 100 : 0}%` }} /></span>
+                        </span>
+                      </Link>
+                    </th>
+                    <td className={`${td} text-[15px] font-medium ${t.sales > 0 ? "" : "text-ink-3"}`}>{money(t.sales, cur)}</td>
+                    <td className={td}><Delta now={t.sales} before={b?.sales} /></td>
+                    <td className={`${td} text-ink-3`}>{trend.total.sales > 0 ? share(t.sales, trend.total.sales) : ""}</td>
+                    <td className={`${td} text-ink-2`}>{num(t.purchases)}</td>
+                    <td className={`${td} text-ink-2`}>{num(t.clicks)}</td>
+                    <td className={`${td} text-ink-2`}>{conversion(t.purchases, t.clicks)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </div>
+        )}
+      </section>
 
-      <div className="card mt-4 p-6">
-        <div className="label mb-3">Clicks and purchases per day · last 30 days</div>
-        <DayChart days={days} bar={days.map((d) => byDay.get(d)?.clicks ?? 0)} line={days.map((d) => byDay.get(d)?.purchases ?? 0)} barLabel="Clicks" lineLabel="Purchases" />
-        <p className="mt-3 font-mono text-xs text-ink-3">Amazon can restate the most recent days for up to 31 days, so recent numbers may still move.</p>
-      </div>
+      <section className="card p-5 sm:p-6">
+        <SectionHead title="Top creators" right={<Link href={`/app/brands/${id}/creators${keep}`} className="btn-ghost btn-sm">All {num(creatorCount)} creators</Link>} />
+        {ranked.length === 0 ? <p className="mt-4 text-sm text-ink-2">No sales in these dates yet.</p> : (
+          <ol className="mt-4 divide-y divide-line">
+            {ranked.slice(0, 6).map(([cid, c], i) => {
+              const p = profiles.get(cid);
+              return (
+                <li key={cid} className="flex items-center gap-3 py-3">
+                  <span className="num w-5 shrink-0 text-[13px] text-ink-3">{i + 1}</span>
+                  {p?.avatar_url ? <img src={p.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full" /> : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-panel-2 text-sm font-medium">{(p?.username ?? "?").slice(0, 1).toUpperCase()}</span>}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-medium">{p?.username ?? "Unknown"}</span>
+                    <span className="block truncate text-[13px] text-ink-3">{num(c.t.purchases)} {c.t.purchases === 1 ? "purchase" : "purchases"}, {num(c.t.clicks)} clicks, {num(c.products.size)} {c.products.size === 1 ? "product" : "products"}</span>
+                  </span>
+                  <span className="num text-right">
+                    <span className="block text-[15px] font-medium">{money(c.t.sales, cur)}</span>
+                    <span className="block text-[13px] text-ink-3">{share(c.t.sales, trend.total.sales)}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+    </Page>
+  );
+}
 
-      <div className="card mt-4 overflow-hidden">
-        <div className="label border-b border-line px-5 py-3">Products · this month</div>
-        {rows.length === 0 && <div className="px-5 py-6 font-mono text-xs text-ink-3">No products yet. Add the first one below.</div>}
-        {rows.map((p) => {
-          const t = monthTotals.get(p.id) ?? ZERO;
-          return (
-            <Link key={p.id} href={`/app/products/${p.id}`} className={`grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-1 border-b border-line px-5 py-3 last:border-0 hover:bg-panel-2 md:grid-cols-[1fr_90px_100px_130px_70px] ${p.status === "archived" ? "opacity-50" : ""}`}>
-              <div className="truncate font-medium">{p.name}{p.status === "archived" && <span className="pill-muted ml-2">archived</span>}</div>
-              <div className="hidden text-right font-mono text-xs text-ink-2 md:block">{num(t.clicks)} clicks</div>
-              <div className="hidden text-right font-mono text-xs text-ink-2 md:block">{num(t.purchases)} purchases</div>
-              <div className="big-number text-right font-medium">{money(t.sales, cur)}</div>
-              <div className="hidden text-right font-mono text-xs text-ink-3 md:block">{share(t.sales, m.sales)}</div>
-            </Link>
-          );
-        })}
+function SetupStep({ n, done, title, text, href, action }: { n: number; done: boolean; title: string; text: string; href: string; action: string }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 sm:px-6">
+      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-medium ${done ? "border-up bg-up text-bg" : "border-line-2 text-ink-2"}`}>
+        {done ? <Icon name="check" size={16} /> : n}
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <div className={`text-base font-medium ${done ? "text-ink-2" : ""}`}>{title}</div>
+        <p className="mt-0.5 text-sm text-ink-3">{text}</p>
       </div>
-
-      {connected && admin}
-    </div>
+      {!done && <Link href={href} className="btn-primary btn-sm">{action}</Link>}
+    </li>
   );
 }

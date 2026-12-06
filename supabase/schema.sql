@@ -142,7 +142,7 @@ begin
 end $$;
 
 -- =====================================================================
--- 3. Invite links and who has joined what
+-- 3. Invite links and which products each creator promotes
 -- =====================================================================
 create table if not exists public.invites (
   id uuid primary key default gen_random_uuid(),
@@ -168,6 +168,50 @@ create table if not exists public.memberships (
   primary key (product_id, creator_id)
 );
 create index if not exists memberships_creator_idx on public.memberships(creator_id);
+
+-- =====================================================================
+-- 3b. Creators join a brand once, then pick the products they want to promote
+-- =====================================================================
+-- brand_memberships: who has been let into a brand (through an invite link).
+-- memberships (above): which of that brand's products they chose to promote. A creator adds those
+-- themselves with join_product(); nobody has to approve it.
+create table if not exists public.brand_memberships (
+  brand_id uuid not null references public.brands(id) on delete cascade,
+  creator_id uuid not null references public.profiles(id) on delete cascade,
+  invite_id uuid references public.invites(id) on delete set null,
+  joined_at timestamptz not null default now(),
+  primary key (brand_id, creator_id)
+);
+create index if not exists brand_memberships_creator_idx on public.brand_memberships(creator_id);
+
+-- An invite link is for a brand (brand_id). Older links were for one product (product_id): they still
+-- work, and let the creator into that product's brand as well as the product.
+alter table public.invites add column if not exists brand_id uuid references public.brands(id) on delete cascade;
+alter table public.invites drop constraint if exists invites_creator_needs_product;
+alter table public.invites drop constraint if exists invites_creator_needs_target;
+alter table public.invites add constraint invites_creator_needs_target
+  check (role = 'team' or product_id is not null or brand_id is not null);
+create index if not exists invites_brand_idx on public.invites(brand_id);
+
+-- Everyone already in a product is in that product's brand.
+insert into public.brand_memberships (brand_id, creator_id, joined_at)
+  select p.brand_id, m.creator_id, min(m.joined_at)
+  from public.memberships m join public.products p on p.id = m.product_id
+  group by p.brand_id, m.creator_id
+  on conflict do nothing;
+
+-- And it stays that way: whoever is added to a product is in its brand, however they were added.
+create or replace function public.memberships_join_brand()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.brand_memberships (brand_id, creator_id, invite_id)
+    select p.brand_id, new.creator_id, new.invite_id from public.products p where p.id = new.product_id
+    on conflict do nothing;
+  return new;
+end $$;
+drop trigger if exists memberships_join_brand on public.memberships;
+create trigger memberships_join_brand after insert on public.memberships
+  for each row execute procedure public.memberships_join_brand();
 
 -- =====================================================================
 -- 4. Tracking links
@@ -283,12 +327,18 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from public.memberships where product_id = p_product and creator_id = auth.uid());
 $$;
 
+create or replace function public.is_brand_member(p_brand uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.brand_memberships where brand_id = p_brand and creator_id = auth.uid());
+$$;
+
 alter table public.profiles enable row level security;
 alter table public.brands enable row level security;
 alter table public.products enable row level security;
 alter table public.amazon_pages enable row level security;
 alter table public.invites enable row level security;
 alter table public.memberships enable row level security;
+alter table public.brand_memberships enable row level security;
 alter table public.links enable row level security;
 alter table public.link_stats enable row level security;
 alter table public.link_bonus enable row level security;
@@ -299,7 +349,7 @@ declare r record;
 begin
   for r in select schemaname, tablename, policyname from pg_policies
            where schemaname = 'public'
-             and tablename in ('profiles', 'brands', 'products', 'amazon_pages', 'invites', 'memberships', 'links', 'link_stats', 'link_bonus')
+             and tablename in ('profiles', 'brands', 'products', 'amazon_pages', 'invites', 'memberships', 'brand_memberships', 'links', 'link_stats', 'link_bonus')
   loop
     execute format('drop policy %I on %I.%I', r.policyname, r.schemaname, r.tablename);
   end loop;
@@ -315,10 +365,11 @@ create policy "profiles read" on public.profiles for select to authenticated
 create policy "profiles owner update" on public.profiles for update to authenticated
   using ((select public.is_owner())) with check ((select public.is_owner()));
 
--- brands, products, Amazon pages: team sees and edits all; creators see what they joined
+-- brands: team sees and edits all; creators see the brands they were invited into.
+-- products and Amazon pages: creators see the ones they chose to promote. The rest of a brand's
+-- products reach them by name only, through my_catalog(), so they can pick more.
 create policy "brands read" on public.brands for select to authenticated
-  using ((select public.is_team()) or exists (
-    select 1 from public.products p where p.brand_id = brands.id and p.status = 'active' and public.is_member(p.id)));
+  using ((select public.is_team()) or public.is_brand_member(id));
 create policy "brands write" on public.brands for all to authenticated
   using ((select public.is_team())) with check ((select public.is_team()));
 
@@ -341,10 +392,15 @@ create policy "invites update" on public.invites for update to authenticated
   using ((select public.is_owner()) or ((select public.is_team()) and role = 'creator'))
   with check ((select public.is_owner()) or ((select public.is_team()) and role = 'creator'));
 
--- memberships: creators see their own; joining happens through redeem_invite()
+-- memberships: creators see their own. Joining a brand happens through redeem_invite(),
+-- picking a product through join_product(). Only the team writes these tables directly.
 create policy "memberships read" on public.memberships for select to authenticated
   using (creator_id = (select auth.uid()) or (select public.is_team()));
 create policy "memberships write" on public.memberships for all to authenticated
+  using ((select public.is_team())) with check ((select public.is_team()));
+create policy "brand memberships read" on public.brand_memberships for select to authenticated
+  using (creator_id = (select auth.uid()) or (select public.is_team()));
+create policy "brand memberships write" on public.brand_memberships for all to authenticated
   using ((select public.is_team())) with check ((select public.is_team()));
 
 -- links: creators see and make their own, in products they joined. Nobody deletes a link.
@@ -429,7 +485,8 @@ create trigger links_guard before insert or update on public.links
 -- =====================================================================
 -- 8. Invite links
 -- =====================================================================
--- What the join page shows before sign-in. Gives away the product and brand name only.
+-- What the join page shows before sign-in. Gives away the brand name (and, for an older
+-- one-product link, the product name) and nothing else.
 create or replace function public.invite_preview(p_code text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
@@ -438,21 +495,24 @@ returns jsonb language sql stable security definer set search_path = public as $
       'open', i.active and (i.expires_at is null or i.expires_at > now()) and (i.max_uses is null or i.uses < i.max_uses),
       'role', i.role,
       'product', p.name,
-      'brand', b.name)
+      'brand', coalesce(b.name, pb.name))
     from public.invites i
+    left join public.brands b on b.id = i.brand_id
     left join public.products p on p.id = i.product_id
-    left join public.brands b on b.id = p.brand_id
+    left join public.brands pb on pb.id = p.brand_id
     where i.code = p_code
   ), jsonb_build_object('found', false, 'open', false));
 $$;
 
--- Signed-in person uses an invite: creators join the product, team invites make them team.
+-- Signed-in person uses an invite. A creator invite lets them into the brand (an older one-product
+-- link also adds that product). A team invite makes them team.
 create or replace function public.redeem_invite(p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   inv public.invites;
   me uuid := auth.uid();
   mine text;
+  b uuid;
 begin
   if me is null then
     return jsonb_build_object('ok', false, 'reason', 'signed_out');
@@ -466,12 +526,22 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'not_found');
   end if;
 
-  -- already in: let them through even if the link has since been switched off
-  if inv.role = 'team' and mine in ('owner', 'team') then
-    return jsonb_build_object('ok', true, 'role', 'team', 'already', true);
-  end if;
-  if inv.role = 'creator' and exists (select 1 from public.memberships where product_id = inv.product_id and creator_id = me) then
-    return jsonb_build_object('ok', true, 'role', 'creator', 'product_id', inv.product_id, 'already', true);
+  if inv.role = 'team' then
+    -- already in: let them through even if the link has since been switched off
+    if mine in ('owner', 'team') then
+      return jsonb_build_object('ok', true, 'role', 'team', 'already', true);
+    end if;
+  else
+    b := coalesce(inv.brand_id, (select p.brand_id from public.products p where p.id = inv.product_id));
+    -- the team already sees every brand: opening a creator link (to test it, say) changes nothing
+    if mine in ('owner', 'team') then
+      return jsonb_build_object('ok', true, 'role', 'creator', 'brand_id', b, 'product_id', inv.product_id, 'already', true);
+    end if;
+    -- already in: let them through even if the link has since been switched off
+    if exists (select 1 from public.brand_memberships where brand_id = b and creator_id = me)
+       and (inv.product_id is null or exists (select 1 from public.memberships where product_id = inv.product_id and creator_id = me)) then
+      return jsonb_build_object('ok', true, 'role', 'creator', 'brand_id', b, 'product_id', inv.product_id, 'already', true);
+    end if;
   end if;
 
   if not inv.active then
@@ -487,10 +557,46 @@ begin
   if inv.role = 'team' then
     update public.profiles set role = 'team' where id = me;
   else
-    insert into public.memberships (product_id, creator_id, invite_id) values (inv.product_id, me, inv.id);
+    insert into public.brand_memberships (brand_id, creator_id, invite_id) values (b, me, inv.id) on conflict do nothing;
+    if inv.product_id is not null then
+      insert into public.memberships (product_id, creator_id, invite_id) values (inv.product_id, me, inv.id) on conflict do nothing;
+    end if;
   end if;
   update public.invites set uses = uses + 1 where id = inv.id;
-  return jsonb_build_object('ok', true, 'role', inv.role, 'product_id', inv.product_id, 'already', false);
+  return jsonb_build_object('ok', true, 'role', inv.role, 'brand_id', b, 'product_id', inv.product_id, 'already', false);
+end $$;
+
+-- The live products of every brand the signed-in creator is in, and whether they have picked each one.
+-- This is how a creator sees what else they could promote: the products table itself only shows them
+-- the ones they picked.
+create or replace function public.my_catalog()
+returns table (product_id uuid, brand_id uuid, name text, joined boolean)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.brand_id, p.name,
+         exists (select 1 from public.memberships m where m.product_id = p.id and m.creator_id = auth.uid())
+  from public.products p
+  join public.brand_memberships bm on bm.brand_id = p.brand_id and bm.creator_id = auth.uid()
+  where p.status = 'active';
+$$;
+
+-- A creator picks a product to promote. It has to be a live product of a brand they are in.
+create or replace function public.join_product(p_product uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  b uuid;
+begin
+  if me is null then
+    return jsonb_build_object('ok', false, 'reason', 'signed_out');
+  end if;
+  select p.brand_id into b from public.products p
+    where p.id = p_product and p.status = 'active'
+      and exists (select 1 from public.brand_memberships bm where bm.brand_id = p.brand_id and bm.creator_id = me);
+  if b is null then
+    return jsonb_build_object('ok', false, 'reason', 'not_available');
+  end if;
+  insert into public.memberships (product_id, creator_id) values (p_product, me) on conflict do nothing;
+  return jsonb_build_object('ok', true, 'product_id', p_product, 'brand_id', b);
 end $$;
 
 -- =====================================================================
@@ -666,11 +772,12 @@ create policy "connect links team" on public.amazon_connect_links for all to aut
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert, update, delete on
   public.profiles, public.brands, public.products, public.amazon_pages, public.invites,
-  public.memberships, public.links, public.link_stats, public.link_bonus
+  public.memberships, public.brand_memberships, public.links, public.link_stats, public.link_bonus
   to authenticated, service_role;
 grant execute on function
-  public.my_role(), public.is_team(), public.is_owner(), public.is_member(uuid),
-  public.redeem_invite(text), public.amazon_status(uuid), public.apply_tag_template(uuid),
+  public.my_role(), public.is_team(), public.is_owner(), public.is_member(uuid), public.is_brand_member(uuid),
+  public.redeem_invite(text), public.my_catalog(), public.join_product(uuid),
+  public.amazon_status(uuid), public.apply_tag_template(uuid),
   public.link_totals(uuid, uuid, date, date),
   public.product_totals(date, date),
   public.daily_totals(uuid, uuid, date, date, uuid[]),
@@ -699,7 +806,8 @@ alter default privileges for role postgres in schema public revoke all on tables
 -- Supabase lets signed-out visitors call every function in public by default. Take that away:
 -- the only thing a signed-out visitor may call is the invite preview on the join page.
 revoke execute on function
-  public.my_role(), public.is_team(), public.is_owner(), public.is_member(uuid),
+  public.my_role(), public.is_team(), public.is_owner(), public.is_member(uuid), public.is_brand_member(uuid),
+  public.my_catalog(), public.join_product(uuid), public.memberships_join_brand(),
   public.handle_new_user(), public.handle_user_updated(), public.links_guard(),
   public.build_tag(text, text, text, text),
   public.invite_preview(text), public.redeem_invite(text),
@@ -709,7 +817,7 @@ revoke execute on function
   public.amazon_status(uuid), public.apply_tag_template(uuid)
   from public, anon;
 -- Trigger functions are run by the database itself. Nobody needs to call them directly.
-revoke execute on function public.handle_new_user(), public.handle_user_updated(), public.links_guard() from authenticated;
+revoke execute on function public.handle_new_user(), public.handle_user_updated(), public.links_guard(), public.memberships_join_brand() from authenticated;
 grant execute on function public.invite_preview(text) to anon, authenticated, service_role;
 grant execute on function public.build_tag(text, text, text, text) to authenticated, service_role;
 

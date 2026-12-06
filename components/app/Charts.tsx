@@ -5,7 +5,7 @@ export function DayChart({ days, bar, line, barLabel, lineLabel, format = num, h
   days: string[]; bar: number[]; line?: number[]; barLabel: string; lineLabel?: string;
   format?: (n: number) => string; height?: number;
 }) {
-  if (!days.length) return <div className="flex h-32 items-center justify-center font-mono text-xs text-ink-3">No numbers for these dates yet.</div>;
+  if (!days.length) return <div className="flex h-32 items-center justify-center num text-[13px] text-ink-3">No numbers for these dates yet.</div>;
   const w = 1000, h = height, padB = 22, padT = 8;
   const maxBar = Math.max(...bar, 1);
   const maxLine = line ? Math.max(...line, 1) : 1;
@@ -16,7 +16,7 @@ export function DayChart({ days, bar, line, barLabel, lineLabel, format = num, h
   const ticks = days.length <= 2 ? days.map((_, i) => i) : [0, Math.floor((days.length - 1) / 2), days.length - 1];
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs text-ink-3">
+      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1 num text-[13px] text-ink-3">
         <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-sm bg-ink/30" />{barLabel} · peak {format(Math.max(...bar, 0))}</span>
         {line && lineLabel && <span className="flex items-center gap-2"><span className="h-0.5 w-4 bg-ink" />{lineLabel} · peak {num(Math.max(...line, 0))}</span>}
       </div>

@@ -1,11 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getInvites, getLinkTotals, getLinks, getMe, getMemberIds, getProduct, getProfilesByIds } from "@/lib/data";
-import { getOrigin } from "@/lib/origin";
+import { getLinkTotals, getLinks, getMe, getMemberIds, getProduct, getProfilesByIds } from "@/lib/data";
 import { AutoForm } from "@/components/app/AutoForm";
 import { SplitBar } from "@/components/app/Charts";
 import { Flash } from "@/components/app/Flash";
-import { InvitePanel } from "@/components/app/InvitePanel";
 import { PeriodSelect } from "@/components/app/PeriodSelect";
 import { PLACEMENTS, PLACEMENT_COLOR, PLACEMENT_KEYS, accountLabel, currencyFor, isTeamRole, money, num, resolvePeriod, share, type Placement } from "@/lib/util";
 
@@ -16,16 +14,14 @@ export default async function Creators({ params, searchParams }: { params: Promi
   const sp = await searchParams;
   const me = (await getMe())!;
   if (!isTeamRole(me.role)) redirect(`/app/products/${id}`);
-  const { brand } = (await getProduct(id))!;
+  const { brand, product } = (await getProduct(id))!;
   const cur = currencyFor(brand.marketplace);
   const period = resolvePeriod({ period: sp.period });
-  const [links, totals, allTime, members, invites, origin] = await Promise.all([
+  const [links, totals, allTime, members] = await Promise.all([
     getLinks({ product: id }),
     getLinkTotals({ product: id, from: period.from, to: period.to }),
     period.key === "all" ? Promise.resolve(null) : getLinkTotals({ product: id, from: null, to: null }),
     getMemberIds(id),
-    getInvites({ product: id, role: "creator" }),
-    getOrigin(),
   ]);
   const ever = allTime ?? totals;
   const ids = [...new Set([...members.map((m) => m.creator_id), ...links.map((l) => l.owner_id)])];
@@ -50,8 +46,6 @@ export default async function Creators({ params, searchParams }: { params: Promi
   const selling = shown.filter((r) => r.sales > 0 || r.purchases > 0);
   const quiet = shown.filter((r) => !(r.sales > 0 || r.purchases > 0));
   const total = rows.reduce((s, r) => s + r.sales, 0);
-  const back = `/app/products/${id}/creators`;
-  const activeInvites = invites.filter((i) => i.active).length;
 
   return (
     <div className="space-y-4">
@@ -64,40 +58,39 @@ export default async function Creators({ params, searchParams }: { params: Promi
             <input name="q" defaultValue={sp.q ?? ""} placeholder="Creator name" className="input w-48 py-1.5" />
           </label>
         </AutoForm>
-        <div className="ml-auto font-mono text-xs text-ink-3">{ids.length} creators · {money(total, cur)} {period.label.toLowerCase()}</div>
+        <div className="ml-auto text-sm text-ink-3"><span className="num text-ink">{num(ids.length)}</span> picked this product, <span className="num text-ink">{money(total, cur)}</span> {period.label.toLowerCase()}</div>
       </div>
 
-      <details className="card p-5" open={invites.length === 0 || !!sp.ok || sp.invite === "1"}>
-        <summary className="flex cursor-pointer select-none items-center gap-3">
-          <span className="btn-primary">Invite creators</span>
-          <span className="font-mono text-xs text-ink-3">{activeInvites} active invite {activeInvites === 1 ? "link" : "links"}. Anyone who opens one signs in with Discord and lands on this product.</span>
-        </summary>
-        <div className="mt-4"><InvitePanel invites={invites} origin={origin} back={back} role="creator" productId={id} /></div>
-      </details>
+      <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-ink-2">
+          Creators join {brand.name} with one invite link, then pick {product.name} themselves. Nobody has to add them here.
+        </p>
+        <Link href={`/app/brands/${brand.id}/creators?invite=1`} className="btn-primary">Invite creators</Link>
+      </div>
 
       <div className="card overflow-hidden">
         <div className="hidden grid-cols-[1fr_130px_80px_minmax(120px,1fr)_120px] gap-4 border-b border-line px-5 py-3 md:grid">
           <span className="label">Creator</span><span className="label text-right">Total sales</span><span className="label text-right">Sales</span>
           <span className="label">By placement</span><span className="label text-right">All time</span>
         </div>
-        {selling.length === 0 && <div className="px-5 py-6 font-mono text-xs text-ink-3">{q ? "No creator matches that search with sales in these dates." : "No sales in these dates yet."}</div>}
+        {selling.length === 0 && <div className="px-5 py-6 num text-[13px] text-ink-3">{q ? "No creator matches that search with sales in these dates." : "No sales in these dates yet."}</div>}
         {selling.map((r, i) => (
           <details key={r.cid} className="group border-b border-line last:border-0">
             <summary className="grid cursor-pointer select-none grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3 hover:bg-panel-2 md:grid-cols-[1fr_130px_80px_minmax(120px,1fr)_120px]">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="w-5 shrink-0 font-mono text-xs text-ink-3">{i + 1}</span>
+                <span className="w-5 shrink-0 num text-[13px] text-ink-3">{i + 1}</span>
                 {r.p?.avatar_url ? <img src={r.p.avatar_url} alt="" className="h-8 w-8 shrink-0 rounded-full" /> : <div className="h-8 w-8 shrink-0 rounded-full bg-line-2" />}
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium">{r.p?.username ?? "Unknown"}</div>
-                  <div className="truncate font-mono text-xs text-ink-3">{r.p?.discord_username ? `@${r.p.discord_username}` : "Discord"}</div>
+                  <div className="truncate num text-[13px] text-ink-3">{r.p?.discord_username ? `@${r.p.discord_username}` : "Discord"}</div>
                 </div>
               </div>
               <div className="big-number text-right font-medium">{money(r.sales, cur)}</div>
-              <div className="hidden text-right font-mono text-xs text-ink-2 md:block">{num(r.purchases)}</div>
+              <div className="hidden text-right num text-[13px] text-ink-2 md:block">{num(r.purchases)}</div>
               <div className="col-span-2 md:col-span-1">
                 <SplitBar className="h-2" parts={PLACEMENT_KEYS.map((k) => ({ key: k, value: r.by[k].sales, color: PLACEMENT_COLOR[k], title: `${PLACEMENTS[k]}: ${num(r.by[k].purchases)} sales, ${share(r.by[k].sales, r.sales)}` }))} />
               </div>
-              <div className="hidden text-right font-mono text-xs text-ink-3 md:block">{money(r.everSales, cur)}</div>
+              <div className="hidden text-right num text-[13px] text-ink-3 md:block">{money(r.everSales, cur)}</div>
             </summary>
             <div className="grid grid-cols-1 gap-4 border-t border-line bg-panel-2 px-5 py-4 md:grid-cols-2">
               <div>
@@ -106,7 +99,7 @@ export default async function Creators({ params, searchParams }: { params: Promi
                   <div key={k} className="flex items-center gap-2 py-1 text-sm">
                     <span className={`h-2 w-2 rounded-sm ${PLACEMENT_COLOR[k]}`} />
                     <span>{PLACEMENTS[k]}</span>
-                    <span className="ml-auto font-mono text-xs text-ink-2">{num(r.by[k].purchases)} sales · {share(r.by[k].sales, r.sales)} · {money(r.by[k].sales, cur)}</span>
+                    <span className="ml-auto num text-[13px] text-ink-2">{num(r.by[k].purchases)} sales · {share(r.by[k].sales, r.sales)} · {money(r.by[k].sales, cur)}</span>
                   </div>
                 ))}
               </div>
@@ -123,21 +116,21 @@ export default async function Creators({ params, searchParams }: { params: Promi
 
       {quiet.length > 0 && (
         <details className="card px-5 py-3">
-          <summary className="cursor-pointer select-none font-mono text-xs text-ink-3 hover:text-ink">
+          <summary className="cursor-pointer select-none num text-[13px] text-ink-3 hover:text-ink">
             {quiet.length} {quiet.length === 1 ? "creator" : "creators"} with no sales {period.key === "all" ? "yet" : "in these dates"}
           </summary>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {quiet.map((r) => (
               <div key={r.cid} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm">
                 <span className="truncate">{r.p?.username ?? "Unknown"}</span>
-                <span className="ml-auto shrink-0 font-mono text-xs text-ink-3">{r.linkCount} {r.linkCount === 1 ? "link" : "links"}</span>
+                <span className="ml-auto shrink-0 num text-[13px] text-ink-3">{r.linkCount} {r.linkCount === 1 ? "link" : "links"}</span>
               </div>
             ))}
           </div>
         </details>
       )}
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-ink-3">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 num text-[13px] text-ink-3">
         {PLACEMENT_KEYS.map((k) => <span key={k} className="flex items-center gap-2"><span className={`h-2 w-2 rounded-sm ${PLACEMENT_COLOR[k]}`} />{PLACEMENTS[k]}</span>)}
       </div>
     </div>

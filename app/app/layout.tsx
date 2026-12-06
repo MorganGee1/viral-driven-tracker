@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMe, getNav } from "@/lib/data";
-import { Logo } from "@/components/site/Nav";
-import { Sidebar } from "@/components/app/Sidebar";
+import { Rail, TopBar } from "@/components/app/Shell";
 import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABEL, isTeamRole } from "@/lib/util";
 
@@ -12,42 +10,23 @@ export const metadata = { robots: { index: false } };
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
   if (!me) redirect("/login");
+  // What the database lets this person see: every brand and product for the team, and for a creator the
+  // brands they were invited into and the products they picked.
   const { brands, products } = await getNav();
   const team = isTeamRole(me.role);
-  // The generator link only shows to people the owner has switched on (and to the owner). Team members who
-  // have not been switched on do not see it at all. If the generator's tables are not there yet the question
-  // simply comes back empty and the link stays hidden.
+  // The generator link only shows to people the owner has switched on (and to the owner). If the generator's
+  // tables are not there yet the question simply comes back empty and the link stays hidden.
   const { data: canGenerate } = await (await createClient()).rpc("gen_can_use");
   const generator = canGenerate === true;
+  const navBrands = brands.map((b) => ({ id: b.id, name: b.name, marketplace: b.marketplace }));
+  const navProducts = products.map((p) => ({ id: p.id, brand_id: p.brand_id, name: p.name, status: p.status }));
   return (
-    <div className="app-theme flex min-h-screen bg-bg">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-line bg-panel md:flex">
-        <div className="flex h-16 items-center border-b border-line px-5"><Logo /></div>
-        <Sidebar brands={brands} products={products} isTeam={team} showGenerator={generator} />
-        <div className="mt-auto border-t border-line p-4">
-          <div className="flex items-center gap-3">
-            {me.avatar_url ? <img src={me.avatar_url} alt="" className="h-8 w-8 rounded-full" /> : <div className="h-8 w-8 rounded-full bg-line-2" />}
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium">{me.username}</div>
-              <div className="font-mono text-xs text-ink-3">{ROLE_LABEL[me.role]}</div>
-            </div>
-          </div>
-          <form action="/auth/signout" method="post" className="mt-3">
-            <button className="btn-ghost btn-sm w-full">Sign out</button>
-          </form>
-        </div>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-14 items-center justify-between gap-3 border-b border-line px-4 md:hidden">
-          <Logo />
-          <div className="flex items-center gap-3 text-sm text-ink-2">
-            <Link href="/app" className="transition-colors hover:text-ink">Home</Link>
-            {team && <Link href="/app/team" className="hover:text-ink">Team</Link>}
-            {generator && <Link href="/generate" className="hover:text-ink">Generator</Link>}
-            <form action="/auth/signout" method="post"><button className="hover:text-ink">Sign out</button></form>
-          </div>
-        </div>
-        <main className="flex-1 p-4 md:p-8">{children}</main>
+    <div className="app-theme min-h-screen bg-bg">
+      <Rail brands={navBrands} products={navProducts} isTeam={team} showGenerator={generator} />
+      <div className="flex min-h-screen min-w-0 flex-col md:pl-[68px]">
+        <TopBar brands={navBrands} products={navProducts} isTeam={team} showGenerator={generator}
+          me={{ username: me.username, avatar_url: me.avatar_url, roleLabel: ROLE_LABEL[me.role] }} />
+        <main className="flex-1 overflow-x-clip">{children}</main>
       </div>
     </div>
   );

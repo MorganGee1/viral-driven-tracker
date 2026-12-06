@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createDeepLink, linktwinConfigured, updateDeepLink } from "@/lib/linktwin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isTeamRole, taggedUrl, type Role } from "@/lib/util";
+import { NO_DEEP_LINK, isTeamRole, taggedUrl, type Role } from "@/lib/util";
 
 export type DeepSync = { made: number; updated: number; failed: number; left: number; message?: string };
 const NOTHING: DeepSync = { made: 0, updated: 0, failed: 0, left: 0 };
@@ -23,6 +23,7 @@ export function deepWriter(role: Role, session: SupabaseClient): SupabaseClient 
 
 /**
  * Makes or updates deep links for tracked, live links in products that have deep links switched on.
+ * Links made for TikTok are left out: a deep link cannot be used there, so they stay plain Amazon links.
  * Narrow it with a product, a brand or a list of links. Does at most `limit` LinkTwin calls per run
  * and reports how many links are still waiting, so one slow run never holds a page up.
  */
@@ -40,6 +41,7 @@ export async function syncDeepLinks(
   let lq = db.from("links")
     .select("id, short_id, product_id, page_id, owner_id, name, amazon_tag, deep_url, deep_id, deep_dest")
     .in("product_id", productIds).is("archived_at", null).not("amazon_tag", "is", null).order("created_at").limit(1000);
+  for (const platform of NO_DEEP_LINK) lq = lq.neq("platform", platform);
   if (scope.linkIds?.length) lq = lq.in("id", scope.linkIds);
   const [{ data: links }, { data: pages }, { data: brands }] = await Promise.all([
     lq,

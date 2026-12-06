@@ -1,44 +1,54 @@
 @import "tailwindcss";
 
 /*
-  Direction: dark, with one purple accent, used sparingly. Text is off-white on graphite.
-  In the signed-in app the accent is kept for one thing per page (the sales line on an Overview) and
-  for small states (a live pill, keyboard focus). Bars, tabs and shares are white and grey.
-  Teal and rose only ever mean up and down. No gradients and no glows.
+  Direction: graphite and chalk, with green as the one accent.
+  Colour means direction. Green is up (and on, tracked, joined). Red is down (and wrong). The big sales
+  figure on every overview sits on its own chart, and that chart is green when sales are up on the
+  dates before and red when they are down. Everything else stays chalk on graphite.
+  Type is Instrument Sans. Money headlines are set at its narrowest width so they can run very large
+  and still fit a phone. Plex Mono is kept for things people copy: links, tags and IDs.
   The one bright object on the public site is the paper receipt in the hero.
 */
 @theme {
-  /* dark ramp, tinted slightly toward the accent */
-  --color-bg: #0e0d13;
-  --color-panel: #15141c;
-  --color-panel-2: #1e1c28;
-  --color-line: rgb(239 238 245 / 0.08);
-  --color-line-2: rgb(239 238 245 / 0.16);
+  --color-bg: #0c0e0d;
+  --color-panel: #141716;
+  --color-panel-2: #1c201e;
+  --color-line: rgb(236 240 236 / 0.08);
+  --color-line-2: rgb(236 240 236 / 0.16);
   /* three text roles */
-  --color-ink: #efeef5;
-  --color-ink-2: #a9a6b8;
-  --color-ink-3: #827e96;
-  /* the one accent: purple. The lighter shade is for text and small marks, the deeper one for large fills. */
-  --color-accent: #a78bfa;
-  --color-accent-2: #7c3aed;
-  /* states: teal is good (connected, saved, up), amber needs a look, rose is wrong or down. The blue is a spare series colour. */
-  --color-rose: #e5686a;
-  --color-amber: #d9a441;
-  --color-violet: #6b9bd6;
-  --color-sky: #5fb3a8;
+  --color-ink: #f1f4f0;
+  --color-ink-2: #a7b0a9;
+  --color-ink-3: #7b857e;
+  /* the accent, and "up". The deeper shade is for large fills. */
+  --color-accent: #3fd67f;
+  --color-accent-2: #1f9a57;
+  --color-up: #3fd67f;
+  /* "down", and wrong */
+  --color-down: #f26a63;
+  --color-rose: #f26a63;
+  /* needs a look */
+  --color-amber: #e3ad45;
+  /* kept as names older screens use: both now mean "good", in the accent */
+  --color-sky: #3fd67f;
+  /* placements in a split bar. None of these is green or red, which are kept for up and down. */
+  --color-violet: #6fa5f5;
+  --color-cat-1: #6fa5f5;
+  --color-cat-2: #55c8cc;
+  --color-cat-3: #e3ad45;
+  --color-cat-4: #d9dfd9;
 
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --default-transition-duration: 150ms;
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The signed-in app sits on plain graphite so the numbers carry the colour. */
+/* The signed-in app. Same palette; the name is kept because every app page sits inside it. */
 .app-theme {
-  --color-bg: #0f0f12;
-  --color-panel: #16161a;
-  --color-panel-2: #1f1f25;
+  --color-bg: #0c0e0d;
+  --color-panel: #141716;
+  --color-panel-2: #1c201e;
 }
 
 @layer base {
@@ -51,33 +61,43 @@
   }
   strong, b { font-weight: 600; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  /* the little triangle on a <details> summary is never wanted here */
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
 }
 
 /* Component classes live in the components layer so a utility on the same element always wins. */
 @layer components {
   .mono { font-family: var(--font-mono); }
-  .label { @apply font-mono text-xs text-ink-3; }
+  .label { @apply text-[13px] leading-5 text-ink-3; }
 
-  .btn { @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors active:scale-[0.98]; }
-  .btn-primary { @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors active:scale-[0.98] bg-ink text-bg hover:bg-white; }
-  .btn-ghost { @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors active:scale-[0.98] border border-line-2 bg-panel text-ink hover:bg-panel-2; }
-  .btn-danger { @apply inline-flex h-9 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors active:scale-[0.98] border border-rose/40 text-rose hover:bg-rose/10; }
-  .btn-accent { @apply bg-accent-2 text-white hover:bg-accent; }
-  .btn-lg { @apply h-12 px-5 text-base; }
-  .btn-sm { @apply h-8 px-3 text-xs; }
+  .btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98]; }
+  .btn-primary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] bg-ink text-bg hover:bg-white; }
+  .btn-ghost { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] border border-line-2 text-ink hover:bg-panel-2; }
+  .btn-danger { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] border border-down/40 text-down hover:bg-down/10; }
+  .btn-accent { @apply bg-accent text-bg hover:bg-white; }
+  .btn-lg { @apply h-12 px-6 text-base; }
+  .btn-sm { @apply h-8 px-3.5 text-[13px]; }
 
-  .input { @apply w-full rounded-lg border border-line-2 bg-panel px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink; }
-  .select { @apply w-full rounded-lg border border-line-2 bg-panel px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink appearance-none; }
+  .input { @apply w-full rounded-xl border border-line-2 bg-bg px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink; }
+  .select { @apply w-full rounded-xl border border-line-2 bg-bg py-2.5 pl-3.5 pr-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink appearance-none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a7b0a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 0.7rem center; }
 
-  .card { @apply rounded-xl border border-line bg-panel; }
+  .card { @apply rounded-2xl border border-line bg-panel; }
 
-  /* Tags are quiet mono text in a hairline box, never a glowing pill. */
-  .pill { @apply inline-flex items-center rounded border px-2 font-mono text-xs leading-5; }
-  .pill-live { @apply inline-flex items-center rounded border px-2 font-mono text-xs leading-5 border-sky/40 text-sky; }
-  .pill-muted { @apply inline-flex items-center rounded border px-2 font-mono text-xs leading-5 border-line-2 text-ink-3; }
+  /* Small state tags. Green is on, grey is off, amber needs a look. */
+  .pill { @apply inline-flex items-center rounded-md border px-2 text-xs leading-5 font-medium; }
+  .pill-live { @apply inline-flex items-center rounded-md border px-2 text-xs leading-5 font-medium border-transparent bg-up/12 text-up; }
+  .pill-muted { @apply inline-flex items-center rounded-md border px-2 text-xs leading-5 font-medium border-line-2 text-ink-3; }
 
   .big-number { font-variant-numeric: tabular-nums; }
   .num { font-variant-numeric: tabular-nums; }
+  /* Money headlines: the narrow cut of the typeface, heavy, tight. */
+  .figure { font-stretch: 75%; font-weight: 600; letter-spacing: -0.02em; line-height: 0.9; font-variant-numeric: tabular-nums; }
+
+  /* A brand or product tile: two letters in a rounded square. */
+  .tile { @apply flex shrink-0 items-center justify-center rounded-xl bg-panel-2 text-[13px] font-semibold tracking-wide text-ink; }
 
   /* Signature: the dotted line a receipt runs between a name and its amount. */
   .leader { @apply min-w-4 flex-1 self-end border-b border-dotted border-ink-3/60; margin-bottom: 0.35em; }
@@ -90,7 +110,7 @@
     --color-ink: #1f1b16;
     --color-ink-2: #5e554a;
     --color-ink-3: #736a5e;
-    --color-accent: #6d28d9;
+    --color-accent: #17794a;
     color: var(--color-ink);
     --tooth: 8px;
     mask:

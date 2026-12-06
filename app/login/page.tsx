@@ -24,13 +24,13 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
             {configured ? (
               <DiscordButton next={next} />
             ) : (
-              <div className="rounded-lg border border-amber/40 bg-amber/10 p-3 font-mono text-xs leading-5 text-amber">
+              <div className="rounded-lg border border-amber/40 bg-amber/10 p-3 num text-[13px] leading-5 text-amber">
                 Sign-in is not switched on yet. Add the Supabase environment variables and redeploy.
               </div>
             )}
           </div>
-          {sp.error && <p className="mt-4 font-mono text-xs text-rose">Sign in failed. Try again.</p>}
-          <p className="mt-6 font-mono text-xs leading-5 text-ink-3">
+          {sp.error && <p className="mt-4 num text-[13px] text-rose">Sign in failed. Try again.</p>}
+          <p className="mt-6 num text-[13px] leading-5 text-ink-3">
             New creator? Open the invite link your manager sent you. By signing in you agree to the <Link href="/terms" className="text-ink-2 underline underline-offset-4">terms</Link> and <Link href="/privacy" className="text-ink-2 underline underline-offset-4">privacy policy</Link>. Creators only see their own links and sales.
           </p>
         </div>

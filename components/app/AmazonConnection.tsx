@@ -20,12 +20,12 @@ export function AmazonConnection({ brand, amazon, connectLink, origin, back }: {
   const clientLink = <ConnectLinkPanel link={connectLink} brandId={brand.id} brandName={brand.name} origin={origin} back={back} connected={amazon.connected} />;
 
   return (
-    <div id="amazon" className="card scroll-mt-6 space-y-4 p-5">
+    <div id="amazon" className="card scroll-mt-24 space-y-4 p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="label">Amazon connection</div>
-        {amazon.connected && amazon.advertiser_id ? <span className="pill-live">connected</span>
-          : brand.tag_template ? <span className="pill-live">tags automatic</span>
-          : <span className="pill border-amber/40 text-amber">not connected</span>}
+        <h2 className="text-xl font-medium">Amazon connection</h2>
+        {amazon.connected && amazon.advertiser_id ? <span className="pill-live">Connected</span>
+          : brand.tag_template ? <span className="pill-live">Tags automatic</span>
+          : <span className="pill border-amber/40 text-amber">Not connected</span>}
       </div>
 
       {amazon.connected ? (
@@ -47,10 +47,10 @@ export function AmazonConnection({ brand, amazon, connectLink, origin, back }: {
               </div>
             </form>
           )}
-          <div className="font-mono text-xs leading-relaxed text-ink-3">
+          <div className="num text-[13px] leading-relaxed text-ink-3">
             Connected through the {APP_LABEL[liveApp]}, {appWhat[liveApp]}.{liveApp !== app ? ` Reconnecting moves ${brand.name} to the ${APP_LABEL[app]}.` : ""}
           </div>
-          <div className="font-mono text-xs leading-relaxed text-ink-3">
+          <div className="num text-[13px] leading-relaxed text-ink-3">
             {amazon.last_sync_at
               ? <>Last sync {new Date(amazon.last_sync_at).toLocaleString("en-GB", { timeZone: "America/Los_Angeles", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} Los Angeles time · {amazon.last_sync_status === "ok" ? `${amazon.last_sync_rows ?? 0} rows` : <span className="text-rose">failed: {amazon.last_sync_status}</span>}</>
               : "Not synced yet."}
@@ -79,7 +79,7 @@ export function AmazonConnection({ brand, amazon, connectLink, origin, back }: {
             Hold the Amazon login yourself? Press the button. Does a client hold it? Send them the link underneath.
           </p>
           <a href={`/api/amazon/connect?brand=${brand.id}&back=${encodeURIComponent(back)}`} className="btn-primary">Connect Amazon Ads</a>
-          <p className="font-mono text-xs leading-relaxed text-ink-3">{brand.name} connects through the {APP_LABEL[app]}, {appWhat[app]}.</p>
+          <p className="num text-[13px] leading-relaxed text-ink-3">{brand.name} connects through the {APP_LABEL[app]}, {appWhat[app]}.</p>
           {clientLink}
         </div>
       ) : apiReady ? (
@@ -93,14 +93,14 @@ export function AmazonConnection({ brand, amazon, connectLink, origin, back }: {
       )}
 
       <details>
-        <summary className="cursor-pointer select-none font-mono text-xs text-ink-3 hover:text-ink">Tag template (advanced)</summary>
+        <summary className="cursor-pointer select-none num text-[13px] text-ink-3 hover:text-ink">Tag template (advanced)</summary>
         <form action={setTagTemplate} className="mt-3 space-y-2">
           <input type="hidden" name="brand_id" value={brand.id} /><input type="hidden" name="back" value={back} />
           <label className="label block" htmlFor="tpl">Attribution tag template, shared by every product of {brand.name}</label>
           <textarea id="tpl" name="tag_template" rows={3} defaultValue={brand.tag_template ?? ""} className="input font-mono text-xs"
             placeholder="maas=maas_adg_api_...&ref_=aa_maas&aa_campaignid=...&aa_adgroupid=...&aa_creativeid=..." />
           <button className="btn-ghost">Save template</button>
-          <p className="font-mono text-xs leading-relaxed text-ink-3">Connecting to Amazon fills this in for you. With a template saved, the tracker puts the product and the link&apos;s own ID into every new link, and Amazon reports sales per link.</p>
+          <p className="num text-[13px] leading-relaxed text-ink-3">Connecting to Amazon fills this in for you. With a template saved, the tracker puts the product and the link&apos;s own ID into every new link, and Amazon reports sales per link.</p>
         </form>
       </details>
     </div>

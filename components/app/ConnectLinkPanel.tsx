@@ -21,7 +21,7 @@ export function ConnectLinkPanel({ link, brandId, brandName, origin, back, conne
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">Client connect link</span>
         {st && <span className={live ? "pill-live" : "pill-muted"}>{live ? "active" : st}</span>}
-        <span className="ml-auto font-mono text-xs text-ink-3">no Discord · no tracker account · works once</span>
+        <span className="ml-auto num text-[13px] text-ink-3">no Discord · no tracker account · works once</span>
       </div>
       <p className="text-sm leading-relaxed text-ink-2">
         Send this to whoever holds {brandName}&apos;s Amazon Ads login. They open it, sign in with Amazon and approve, and {brandName} is connected here. They never see the tracker.
@@ -37,14 +37,14 @@ export function ConnectLinkPanel({ link, brandId, brandName, origin, back, conne
         </div>
       )}
       {link?.last_error && (
-        <p className="font-mono text-xs leading-relaxed text-rose">Last try through the link: {link.last_error}</p>
+        <p className="num text-[13px] leading-relaxed text-rose">Last try through the link: {link.last_error}</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <form action={createConnectLink}>
           <input type="hidden" name="brand_id" value={brandId} /><input type="hidden" name="back" value={back} />
           <button className={live ? "btn-ghost btn-sm" : connected ? "btn-ghost" : "btn-primary"}>{live ? "Make a new link" : link ? "Make a new connect link" : "Make a connect link"}</button>
         </form>
-        <span className="font-mono text-xs text-ink-3">
+        <span className="num text-[13px] text-ink-3">
           {!link ? `A link lasts ${CONNECT_LINK_DAYS} days.`
             : live ? `Expires ${date(link.expires_at)}. A new link switches this one off.`
             : st === "used" ? `Used ${date(link.used_at!)}. Make a new one to reconnect.`

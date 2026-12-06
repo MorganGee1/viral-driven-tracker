@@ -12,10 +12,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.redirect(`${origin}/join/${code}`);
   const { data, error } = await supabase.rpc("redeem_invite", { p_code: code });
-  const res = data as { ok: boolean; reason?: string; role?: string; product_id?: string; already?: boolean } | null;
+  const res = data as { ok: boolean; reason?: string; role?: string; brand_id?: string | null; product_id?: string | null; already?: boolean } | null;
   if (error || !res?.ok) return NextResponse.redirect(`${origin}/join/${code}?error=${encodeURIComponent(res?.reason ?? "failed")}`);
   if (res.role === "team") {
     return NextResponse.redirect(`${origin}/app?${flashQuery("ok", res.already ? "You are already on the team." : "You are on the team. You can see every brand.")}`);
   }
-  return NextResponse.redirect(`${origin}/app/products/${res.product_id}${res.already ? "" : `?${flashQuery("ok", "You are in. Make your first link below.")}`}`);
+  // An older link made for one product lands on that product. A brand link lands on the brand, where they pick.
+  if (res.product_id) {
+    return NextResponse.redirect(`${origin}/app/products/${res.product_id}${res.already ? "" : `?${flashQuery("ok", "You're in. Make a link for each place you post.")}`}`);
+  }
+  if (res.brand_id) {
+    return NextResponse.redirect(`${origin}/app/brands/${res.brand_id}${res.already ? "" : `?${flashQuery("ok", "You're in. Pick the products you want to promote.")}`}`);
+  }
+  return NextResponse.redirect(`${origin}/app`);
 }

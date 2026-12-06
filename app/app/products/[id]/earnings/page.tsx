@@ -83,7 +83,7 @@ export default async function Earnings({ params, searchParams }: { params: Promi
     return s ? `?${s}` : "";
   };
   const cols = "md:grid-cols-[minmax(160px,1.6fr)_80px_80px_80px_90px_120px_70px]";
-  const cell = "hidden text-right font-mono text-xs text-ink-2 md:block";
+  const cell = "hidden text-right num text-[13px] text-ink-2 md:block";
   const value = (m: Metric) => (m === "sales" ? money(t.sales, cur) : num(t[m]));
 
   return (
@@ -136,12 +136,12 @@ export default async function Earnings({ params, searchParams }: { params: Promi
           <div className="label">{METRICS[metric]} · {period.label.toLowerCase()}</div>
           <div className="ml-auto flex gap-1 rounded-lg border border-line p-0.5">
             {(Object.keys(GRAINS) as Grain[]).map((g) => (
-              <Link key={g} href={query({ grain: g })} scroll={false} className={`rounded-md px-3 py-1 font-mono text-xs ${g === grain ? "bg-panel-2 text-ink" : "text-ink-3 hover:text-ink"}`}>{GRAINS[g]}</Link>
+              <Link key={g} href={query({ grain: g })} scroll={false} className={`rounded-md px-3 py-1 num text-[13px] ${g === grain ? "bg-panel-2 text-ink" : "text-ink-3 hover:text-ink"}`}>{GRAINS[g]}</Link>
             ))}
           </div>
         </div>
         <DayChart days={chartDays} bar={chartDays.map((d) => buckets.get(d) ?? 0)} barLabel={METRICS[metric]} format={metric === "sales" ? (n) => money(n, cur) : num} />
-        <p className="mt-3 font-mono text-xs text-ink-3">
+        <p className="mt-3 num text-[13px] text-ink-3">
           Amazon source days, America/Los_Angeles. {through ? `Data through ${fmtDay(through, { day: "numeric", month: "short", year: "numeric" })}. ` : ""}
           Amazon can restate recent days for up to 31 days. Total sales includes brand halo.
         </p>
@@ -152,13 +152,13 @@ export default async function Earnings({ params, searchParams }: { params: Promi
           <span className="label">Creator</span><span className="label text-right">Clicks</span><span className="label text-right">DPV</span><span className="label text-right">ATC</span>
           <span className="label text-right">Purchases</span><span className="label text-right">Total sales</span><span className="label text-right">Share</span>
         </div>
-        {rows.length === 0 && <div className="px-5 py-6 font-mono text-xs text-ink-3">{links.length === 0 ? "No tracking links have been made for this product yet." : "No links match these filters."}</div>}
+        {rows.length === 0 && <div className="px-5 py-6 num text-[13px] text-ink-3">{links.length === 0 ? "No tracking links have been made for this product yet." : "No links match these filters."}</div>}
         {rows.map(([cid, g]) => (
           <details key={cid} className="border-b border-line last:border-0" open={rows.length === 1}>
             <summary className={`grid cursor-pointer select-none grid-cols-[1fr_auto] items-center gap-x-4 px-5 py-3 hover:bg-panel-2 ${cols}`}>
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{profiles.get(cid)?.username ?? "Unknown"}</div>
-                <div className="truncate font-mono text-xs text-ink-3">{profiles.get(cid)?.discord_username ? `@${profiles.get(cid)!.discord_username} · ` : ""}{g.links.length} {g.links.length === 1 ? "link" : "links"}</div>
+                <div className="truncate num text-[13px] text-ink-3">{profiles.get(cid)?.discord_username ? `@${profiles.get(cid)!.discord_username} · ` : ""}{g.links.length} {g.links.length === 1 ? "link" : "links"}</div>
               </div>
               <div className={cell}>{num(g.total.clicks)}</div><div className={cell}>{num(g.total.dpv)}</div><div className={cell}>{num(g.total.atc)}</div>
               <div className={cell}>{num(g.total.purchases)}</div>
@@ -176,13 +176,13 @@ export default async function Earnings({ params, searchParams }: { params: Promi
                         <span className="truncate">{l.name}</span>
                         {l.archived_at && <span className="pill-muted">archived</span>}
                       </div>
-                      <div className="mt-1 truncate font-mono text-xs text-ink-3">
+                      <div className="mt-1 truncate num text-[13px] text-ink-3">
                         {accountLabel(l.platform, l.account)}{pages.length > 1 ? ` · ${pageOf.get(l.page_id)?.name ?? ""}` : ""} · ID {l.short_id}
                       </div>
                     </div>
                     <div className={cell}>{num(lt.clicks)}</div><div className={cell}>{num(lt.dpv)}</div><div className={cell}>{num(lt.atc)}</div>
                     <div className={cell}>{num(lt.purchases)}</div>
-                    <div className="text-right font-mono text-sm">{money(lt.sales, cur)}</div>
+                    <div className="text-right num text-sm">{money(lt.sales, cur)}</div>
                     <div className={cell}>{share(lt.sales, t.sales)}</div>
                   </div>
                 );

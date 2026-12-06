@@ -57,16 +57,16 @@ export default async function Links({ params, searchParams }: { params: Promise<
           </select></label>
         <label className="block"><span className="label mb-1 block">Search</span>
           <input name="q" defaultValue={sp.q ?? ""} placeholder="Creator, link, handle, ID" className="input w-48 py-1.5" /></label>
-        <label className="flex items-center gap-2 pb-2 text-sm text-ink-2"><input type="checkbox" name="untracked" value="1" defaultChecked={sp.untracked === "1"} className="accent-accent-2" />Not tracked yet ({untracked})</label>
-        <label className="flex items-center gap-2 pb-2 text-sm text-ink-2"><input type="checkbox" name="archived" value="1" defaultChecked={sp.archived === "1"} className="accent-accent-2" />Show archived</label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-ink-2"><input type="checkbox" name="untracked" value="1" defaultChecked={sp.untracked === "1"} className="accent-accent" />Not tracked yet ({untracked})</label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-ink-2"><input type="checkbox" name="archived" value="1" defaultChecked={sp.archived === "1"} className="accent-accent" />Show archived</label>
       </AutoForm>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-3">
           <div className="label">{shown.length} of {links.length} links · numbers for {period.label.toLowerCase()}</div>
-          {shown.length === 0 && <div className="card p-6 font-mono text-xs text-ink-3">{links.length === 0 ? "No links yet. Creators make their own after joining with an invite link." : "No links match."}</div>}
+          {shown.length === 0 && <div className="card p-6 num text-[13px] text-ink-3">{links.length === 0 ? "No links yet. Creators make their own after joining with an invite link." : "No links match."}</div>}
           {page.map((l) => (
-            <LinkRow key={l.id} link={l} {...((a) => ({ url: a.url, plainUrl: a.deep ? a.plain : undefined, deepWaiting: a.waiting }))(copyUrl(product.deep_links, l, pageOf.get(l.page_id)?.url ?? ""))} pageName={pageOf.get(l.page_id)?.name ?? null}
+            <LinkRow key={l.id} link={l} {...((a) => ({ url: a.url, plainUrl: a.deep ? a.plain : undefined, deepWaiting: a.waiting, plainOnly: a.plainOnly }))(copyUrl(product.deep_links, l, pageOf.get(l.page_id)?.url ?? ""))} pageName={pageOf.get(l.page_id)?.name ?? null}
               totals={totals.get(l.id) ?? ZERO} cur={cur} owner={profiles.get(l.owner_id)} team back={back} fresh={l.id === sp.new} />
           ))}
           {shown.length > limit && (

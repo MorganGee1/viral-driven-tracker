@@ -78,10 +78,10 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
                 <li className="flex gap-3"><span className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-accent" />It does not create, change or pause campaigns, and it does not touch budgets, bids or billing.</li>
               </ul>
               <a href={`/api/amazon/connect?link=${code}`} className="btn btn-lg mt-6 w-full bg-ink text-bg hover:bg-white">Continue with Amazon</a>
-              <p className="mt-5 font-mono text-xs leading-5 text-ink-3">
+              <p className="mt-5 num text-[13px] leading-5 text-ink-3">
                 Sign in with the Amazon login that manages {brand.name}&apos;s Amazon Ads. Amazon&apos;s own screen words the access more widely than the list above, because the permission Amazon gives to ads tools is a broad one. The list above is what this tracker does with it.
               </p>
-              <p className="mt-3 font-mono text-xs leading-5 text-ink-3">
+              <p className="mt-3 num text-[13px] leading-5 text-ink-3">
                 No account to create here and nothing to install. Ask us to disconnect at any time and the stored access is deleted. This link works once and expires on {fmtDay(found.link.expires_at.slice(0, 10), { day: "numeric", month: "long", year: "numeric" })}. See the <Link href="/privacy" className="text-ink-2 underline underline-offset-4">privacy policy</Link>.
               </p>
             </>
@@ -89,7 +89,7 @@ export default async function ConnectPage({ params, searchParams }: { params: Pr
             <>
               <h1 className="mt-2 text-2xl font-medium">This link will not connect anything</h1>
               <p className="mt-3 text-sm leading-relaxed text-ink-2">{DEAD[state] ?? DEAD.not_found}</p>
-              <p className="mt-5 font-mono text-xs leading-5 text-ink-3">Questions: <a href={`mailto:${SITE.email}`} className="text-ink-2 underline underline-offset-4">{SITE.email}</a></p>
+              <p className="mt-5 num text-[13px] leading-5 text-ink-3">Questions: <a href={`mailto:${SITE.email}`} className="text-ink-2 underline underline-offset-4">{SITE.email}</a></p>
             </>
           )}
         </div>

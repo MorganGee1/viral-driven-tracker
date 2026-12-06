@@ -65,13 +65,13 @@ export async function addBrand(fd: FormData) {
   const { data, error } = await supabase.from("brands").insert({ name, marketplace, created_by: me.id }).select("id").single();
   if (error || !data) fail("/app", "Could not add the brand. Try again.");
   revalidatePath("/app", "layout");
-  redirect(`/app/brands/${data.id}`);
+  redirect(withParam(`/app/brands/${data.id}`, "ok", "Brand added. Three things to set up, below."));
 }
 
 export async function updateBrand(fd: FormData) {
   await requireTeam();
   const id = str(fd, "id");
-  const back = backTo(fd, `/app/brands/${id}`);
+  const back = backTo(fd, `/app/brands/${id}/settings`);
   const name = str(fd, "name", 80);
   const marketplace = str(fd, "marketplace", 4) || "US";
   if (!name) fail(back, "The brand needs a name.");
@@ -85,7 +85,7 @@ export async function updateBrand(fd: FormData) {
 export async function setTagTemplate(fd: FormData) {
   await requireTeam();
   const id = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${id}`);
+  const back = backTo(fd, `/app/brands/${id}/settings`);
   const tpl = str(fd, "tag_template", 1000).replace(/^[?&]+/, "");
   if (tpl && !(tpl.includes("aa_campaignid=") && tpl.includes("aa_adgroupid=") && tpl.includes("aa_creativeid="))) {
     fail(back, "That does not look like an Amazon Attribution tag template. It needs aa_campaignid, aa_adgroupid and aa_creativeid in it.");
@@ -103,7 +103,7 @@ export async function setTagTemplate(fd: FormData) {
 export async function addProduct(fd: FormData) {
   await requireTeam();
   const brand_id = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${brand_id}`);
+  const back = backTo(fd, `/app/brands/${brand_id}/products`);
   const name = str(fd, "name", 80);
   const pageName = str(fd, "page_name", 80) || name;
   const url = cleanAmazonUrl(str(fd, "page_url", 600));
@@ -115,7 +115,7 @@ export async function addProduct(fd: FormData) {
   const { error: e2 } = await supabase.from("amazon_pages").insert({ product_id: data.id, name: pageName, url });
   if (e2) fail(`/app/products/${data.id}/settings`, "Product added, but the Amazon page did not save. Add it here.");
   revalidatePath("/app", "layout");
-  redirect(withParam(`/app/products/${data.id}/creators`, "ok", "Product added. Create an invite link to bring creators in."));
+  redirect(withParam(`/app/brands/${brand_id}/products`, "ok", `${name} added. Every creator in this brand can pick it now.`));
 }
 
 export async function updateProduct(fd: FormData) {
@@ -191,18 +191,24 @@ export async function setPageArchived(fd: FormData) {
 }
 
 // ---------- invite links ----------
+/**
+ * A creator invite is for a brand: whoever opens it joins the brand and picks its products themselves.
+ * A team invite makes someone team. (Older creator links were for one product. They still work, and can
+ * still be switched off, but new ones are not made.)
+ */
 export async function createInvite(fd: FormData) {
   const me = await requireTeam();
   const role = str(fd, "role") === "team" ? "team" : "creator";
-  const product_id = role === "creator" ? str(fd, "product_id") : null;
-  const back = backTo(fd, role === "team" ? "/app/team" : `/app/products/${product_id}/creators`);
+  const brand_id = role === "creator" ? str(fd, "brand_id") : null;
+  const back = backTo(fd, role === "team" ? "/app/team" : `/app/brands/${brand_id}/creators`);
   if (role === "team" && me.role !== "owner") fail(back, "Only the owner can invite team members.");
+  if (role === "creator" && !brand_id) fail("/app", "Pick the brand this invite link is for.");
   const name = str(fd, "name", 80) || (role === "team" ? "Team invite" : "Creator invite");
   const days = Number(str(fd, "expires_days"));
   const max = Number(str(fd, "max_uses"));
   const supabase = await createClient();
   const { error } = await supabase.from("invites").insert({
-    name, role, product_id, created_by: me.id,
+    name, role, brand_id, created_by: me.id,
     expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
     max_uses: max > 0 ? Math.floor(max) : null,
   });
@@ -221,6 +227,20 @@ export async function setInviteActive(fd: FormData) {
   if (error || !data?.length) fail(back, "Could not change that invite link.");
   revalidatePath(back.split("?")[0]);
   redirect(withParam(back, "ok", active ? "Invite link switched on" : "Invite link switched off. Nobody new can join with it."));
+}
+
+// ---------- a creator picks a product to promote ----------
+/** Any live product of a brand the creator is in. Nobody approves it: the database checks they are in the brand. */
+export async function joinProduct(fd: FormData) {
+  await requireMe();
+  const product_id = str(fd, "product_id");
+  const back = backTo(fd, "/app");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("join_product", { p_product: product_id });
+  const res = data as { ok: boolean; reason?: string } | null;
+  if (error || !res?.ok) fail(back, "That product is not open to you. Ask your manager for the brand's invite link.");
+  revalidatePath("/app", "layout");
+  redirect(withParam(`/app/products/${product_id}`, "ok", "You're in. Make a link for each place you post."));
 }
 
 // ---------- tracking links ----------
@@ -248,7 +268,7 @@ export async function createLink(fd: FormData) {
   const { data, error } = await supabase.from("links")
     .insert({ product_id, page_id, owner_id, platform, account, placement, name, note })
     .select("id").single();
-  if (error || !data) fail(back, "Could not make the link. If this keeps happening, ask your manager to check you were added to this product.");
+  if (error || !data) fail(back, "Could not make the link. If this keeps happening, go Home and check this product is still one you promote.");
   // If this product uses deep links and the link came out tagged, make its deep link straight away.
   // A LinkTwin hiccup must never stop a link being made, so any failure here is left for the next run.
   try {
@@ -478,7 +498,7 @@ export async function importReport(fd: FormData): Promise<ImportResult> {
 export async function pickAmazonAdvertiser(fd: FormData) {
   await requireTeam();
   const brandId = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${brandId}`);
+  const back = backTo(fd, `/app/brands/${brandId}/settings`);
   if (!amazonConfigured()) fail(back, "The Amazon Ads API is not set up on this site yet.");
   const db = createAdminClient();
   const { data: conn } = await db.from("amazon_connections").select("app, region, refresh_token_enc, candidates").eq("brand_id", brandId).maybeSingle();
@@ -500,7 +520,7 @@ export async function pickAmazonAdvertiser(fd: FormData) {
 export async function syncAmazon(fd: FormData) {
   await requireTeam();
   const brandId = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${brandId}`);
+  const back = backTo(fd, `/app/brands/${brandId}/settings`);
   if (!amazonConfigured()) fail(back, "The Amazon Ads API is not set up on this site yet.");
   const res = await syncBrand(brandId);
   if (res.ok) await syncDeepLinks(await createClient(), { brandId });
@@ -512,7 +532,7 @@ export async function syncAmazon(fd: FormData) {
 export async function disconnectAmazon(fd: FormData) {
   await requireTeam();
   const brandId = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${brandId}`);
+  const back = backTo(fd, `/app/brands/${brandId}/settings`);
   const { error } = await createAdminClient().from("amazon_connections").delete().eq("brand_id", brandId);
   if (error) fail(back, "Could not disconnect.");
   revalidatePath("/app", "layout");
@@ -528,7 +548,7 @@ export async function disconnectAmazon(fd: FormData) {
 export async function createConnectLink(fd: FormData) {
   const me = await requireTeam();
   const brandId = str(fd, "brand_id");
-  const back = backTo(fd, `/app/brands/${brandId}`);
+  const back = backTo(fd, `/app/brands/${brandId}/settings`);
   if (!amazonConfigured()) fail(back, "The Amazon Ads API is not set up on this site yet.");
   const supabase = await createClient();
   // A link is only worth sending if the app this brand connects through can be used.

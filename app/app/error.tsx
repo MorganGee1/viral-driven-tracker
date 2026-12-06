@@ -2,7 +2,7 @@
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-xl px-4 py-8">
       <div className="card p-8">
         <div className="label">Something broke</div>
         <h1 className="mt-2 text-2xl font-medium">This page could not load its numbers</h1>

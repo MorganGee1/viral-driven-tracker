@@ -5,7 +5,7 @@ import { MENTION_SPLIT } from "@/lib/generate/models";
 export type PromptHandle = { insert: (text: string) => void; focus: () => void };
 
 /**
- * The prompt. Every "@Image2" in it is tinted: purple when that picture is attached, red when it is not,
+ * The prompt. Every "@Image2" in it is tinted: green when that picture is attached, red when it is not,
  * so a prompt that names a picture nobody attached is obvious before any money is spent.
  *
  * How the tint works: a text box cannot colour part of its own text. So the box's text is made see-through

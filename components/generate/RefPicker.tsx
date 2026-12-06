@@ -93,7 +93,7 @@ export function RefPicker({
                       <div className="truncate px-2 py-1.5 font-mono text-[11px] text-ink-2">{r.name || "Untitled"}</div>
                     </button>
                     {on && (
-                      <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-accent-2 px-1.5 font-mono text-[11px] leading-5 text-white">
+                      <span className="pointer-events-none absolute left-1.5 top-1.5 rounded bg-accent px-1.5 font-mono text-[11px] leading-5 text-bg">
                         {multi ? `@Image${at + 1}` : "Picked"}
                       </span>
                     )}

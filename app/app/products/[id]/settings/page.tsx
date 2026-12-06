@@ -4,7 +4,7 @@ import { getAmazonStatus, getLinks, getMe, getProduct } from "@/lib/data";
 import { linktwinConfigured } from "@/lib/linktwin";
 import { addPage, makeDeepLinks, setDeepLinks, setPageArchived, setProductStatus, updatePage, updateProduct } from "@/lib/actions";
 import { Flash } from "@/components/app/Flash";
-import { copyUrl, isTeamRole } from "@/lib/util";
+import { copyUrl, isTeamRole, takesDeepLink } from "@/lib/util";
 
 export default async function Settings({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const { id } = await params;
@@ -17,7 +17,9 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const used = (pageId: string) => links.filter((l) => l.page_id === pageId).length;
   const deepReady = linktwinConfigured();
   const pageUrl = new Map(pages.map((p) => [p.id, p.url]));
-  const tracked = links.filter((l) => !l.archived_at && l.amazon_tag);
+  // TikTok links never get a deep link, so they are not counted as waiting for one
+  const tracked = links.filter((l) => !l.archived_at && l.amazon_tag && takesDeepLink(l.platform));
+  const tiktok = links.filter((l) => !l.archived_at && !takesDeepLink(l.platform)).length;
   const deepMissing = tracked.filter((l) => !l.deep_url || l.deep_dest !== copyUrl(false, l, pageUrl.get(l.page_id) ?? "").plain).length;
 
   return (
@@ -47,19 +49,19 @@ export default async function Settings({ params, searchParams }: { params: Promi
             <form action={setPageArchived} className="mt-2 flex items-center gap-3">
               <input type="hidden" name="id" value={p.id} /><input type="hidden" name="product_id" value={id} /><input type="hidden" name="back" value={back} />
               <input type="hidden" name="archived" value={p.archived_at ? "0" : "1"} />
-              <button className="font-mono text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">{p.archived_at ? "Restore" : "Remove from list"}</button>
-              <span className="font-mono text-xs text-ink-3">{used(p.id)} {used(p.id) === 1 ? "link uses" : "links use"} this page{p.archived_at ? " · removed, creators cannot pick it" : ""}</span>
+              <button className="num text-[13px] text-ink-3 underline-offset-2 hover:text-ink hover:underline">{p.archived_at ? "Restore" : "Remove from list"}</button>
+              <span className="num text-[13px] text-ink-3">{used(p.id)} {used(p.id) === 1 ? "link uses" : "links use"} this page{p.archived_at ? " · removed, creators cannot pick it" : ""}</span>
             </form>
           </div>
         ))}
-        {pages.length === 0 && <div className="font-mono text-xs text-amber">No Amazon page yet. Creators cannot make links until there is one.</div>}
+        {pages.length === 0 && <div className="num text-[13px] text-amber">No Amazon page yet. Creators cannot make links until there is one.</div>}
         <form action={addPage} className="grid grid-cols-1 gap-2 rounded-lg border border-dashed border-line-2 p-3 sm:grid-cols-[180px_1fr_auto]">
           <input type="hidden" name="product_id" value={id} /><input type="hidden" name="back" value={back} />
           <input name="name" required maxLength={80} placeholder="Name, e.g. Mascara" className="input" aria-label="New Amazon page name" />
           <input name="url" required placeholder="https://www.amazon.com/dp/B0XXXXXXXX" className="input font-mono text-xs" aria-label="New Amazon address" />
           <button className="btn-primary">Add page</button>
         </form>
-        <p className="font-mono text-xs leading-relaxed text-ink-3">Changing an address changes where every link made for that page goes, including ones already posted. Removing a page only hides it from the list. Links already made for it keep working.</p>
+        <p className="num text-[13px] leading-relaxed text-ink-3">Changing an address changes where every link made for that page goes, including ones already posted. Removing a page only hides it from the list. Links already made for it keep working.</p>
       </div>
 
       <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
@@ -71,10 +73,10 @@ export default async function Settings({ params, searchParams }: { params: Promi
               : <span className="pill border-amber/40 text-amber">not connected</span>}
           </div>
           <p className="mt-1 text-sm text-ink-2">
-            One Amazon connection covers every product of {brand.name}, so it is set up on the {brand.name} page: connect, client connect link, sync and tag template.
+            One Amazon connection covers every product of {brand.name}, so it is set up in {brand.name}&apos;s Settings: connect, client connect link, sync and tag template.
           </p>
         </div>
-        <Link href={`/app/brands/${brand.id}#amazon`} className={amazon.connected ? "btn-ghost" : "btn-primary"}>Open {brand.name}&apos;s Amazon connection</Link>
+        <Link href={`/app/brands/${brand.id}/settings#amazon`} className={amazon.connected ? "btn-ghost" : "btn-primary"}>Open {brand.name}&apos;s Amazon connection</Link>
       </div>
 
       <div className="card space-y-3 p-5">
@@ -84,10 +86,11 @@ export default async function Settings({ params, searchParams }: { params: Promi
         </div>
         <p className="text-sm leading-relaxed text-ink-2">
           A deep link opens the Amazon app on a phone, where the shopper is already signed in, instead of the browser inside Instagram or TikTok.
-          With this on, every tracked link of {product.name} gets one through LinkTwin and creators copy that. The plain Amazon link stays available as a fallback.
+          With this on, every tracked Instagram, Facebook and other link of {product.name} gets one through LinkTwin and creators copy that. The plain Amazon link stays available as a fallback.
+          TikTok links are left out: a deep link cannot be used there, so a TikTok link is always the plain Amazon link{tiktok > 0 ? ` (${tiktok} of them here)` : ""}.
         </p>
         {!deepReady ? (
-          <p className="font-mono text-xs leading-relaxed text-amber">LinkTwin is not set up on this site yet. Add LINKTWIN_API_KEY in Vercel, redeploy, then switch this on.</p>
+          <p className="num text-[13px] leading-relaxed text-amber">LinkTwin is not set up on this site yet. Add LINKTWIN_API_KEY in Vercel, redeploy, then switch this on.</p>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <form action={setDeepLinks}>
@@ -103,11 +106,19 @@ export default async function Settings({ params, searchParams }: { params: Promi
             )}
           </div>
         )}
-        <p className="font-mono text-xs leading-relaxed text-ink-3">
+        <p className="num text-[13px] leading-relaxed text-ink-3">
           {product.deep_links
-            ? `${tracked.length - deepMissing} of ${tracked.length} tracked links have a deep link. Links with no Amazon tag yet get theirs when the tag is attached.`
+            ? `${tracked.length - deepMissing} of ${tracked.length} tracked links that can take a deep link have one. Links with no Amazon tag yet get theirs when the tag is attached.`
             : "Switching this off later does not break deep links creators have already posted."}
         </p>
+      </div>
+
+      <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 p-5">
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="label">Import a report by hand</div>
+          <p className="mt-1 text-sm text-ink-2">Only needed while {brand.name} is not connected to Amazon Ads, or as a backup. Upload an Amazon Attribution report and its numbers are matched to the links.</p>
+        </div>
+        <Link href={`/app/products/${id}/import`} className="btn-ghost">Import report</Link>
       </div>
 
       <form action={setProductStatus} className="card flex flex-wrap items-center gap-3 p-5">

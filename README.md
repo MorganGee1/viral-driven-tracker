@@ -16,14 +16,19 @@ Stack: Next.js 15, Supabase (Postgres + Discord sign-in), Tailwind 4, Vercel.
 | --- | --- |
 | Owner | The first person to sign in. Sees everything, adds team members (team invite link or the Team page). |
 | Team | Sees everything. Adds brands, products and Amazon pages. Creates invite links. Exports sales. |
-| Creator | Joins a product through an invite link, signs in with Discord, makes links, sees only their own links and numbers. |
+| Creator | Joins a brand through its invite link, signs in with Discord, picks the products they want to promote, makes links, sees only their own links and numbers. |
 
-1. Team adds a brand, then a product under it with its Amazon page.
-2. Team creates an invite link on the product's Creators tab and sends it out.
-3. Creator opens it, signs in with Discord, lands on the product.
-4. Creator makes one link per account and placement (Bio, ManyChat, Post description, Story, Other).
-5. Creator copies the plain Amazon address (tracking tag on the end, no redirect) and posts it.
-6. Sales come in per link. Team sees them by brand, product, creator, account, placement and link.
+1. Team adds a brand, then its products, each with its Amazon page.
+2. Team makes one invite link on the brand's Creators tab and sends it out.
+3. Creator opens it, signs in with Discord, and is in the brand. They land on the brand's products.
+4. Creator presses **Promote this** on each product they want. Nobody approves it. More can be added any time.
+5. Creator makes one link per account and placement (Bio, ManyChat, Post description, Story, Other).
+6. Creator copies the plain Amazon address (tracking tag on the end, no redirect) and posts it.
+7. Sales come in per link. Team sees them by brand, product, creator, account, placement and link.
+
+Home is a dashboard for everyone. Nobody is dropped straight into a product: a creator sees their sales and their brands, and a new creator sees two steps (pick a product, get your links).
+
+A product added to a brand is open to every creator already in that brand. Invite links made before brands had their own link (one per product) still work: they let the creator into the brand and add that one product for them.
 
 Links are never deleted, only archived, so an old link in a bio keeps counting and past sales stay in the reports.
 
@@ -59,7 +64,7 @@ The public site loads with no environment variables at all, so the Amazon submis
 (If someone beat you to it: Supabase > SQL Editor > `update public.profiles set role = 'owner' where discord_username = 'your_discord_name';`)
 
 ### 5. Add a brand, a product and an invite link
-Home > Add a brand > Add a product (name + Amazon page) > Creators tab > Invite creators > copy the link.
+Home > Add a brand. The brand's Overview then lists the three things left: connect Amazon Ads (Settings), add a product (Products), invite creators (Creators > Invite creators > copy the link).
 
 ## Where the numbers come from
 
@@ -73,7 +78,8 @@ Numbers are Amazon Attribution numbers: clicks, detail page views, add to carts,
 
 ## Who can see what (enforced in the database, not just the screens)
 
-- Creators: their own profile, links and numbers. Not other creators, not brand totals, not invite links, not Brand Referral Bonus.
+- Creators: their own profile, links and numbers, the brands they were invited into, and the names of those brands' live products (so they can pick more). Not other creators, not brand totals, not invite links, not Brand Referral Bonus.
+- A creator gets into a brand only through an invite link, and can only pick a live product of a brand they are in. They cannot add themselves to a brand or a product any other way.
 - A creator can rename, annotate or archive their own link. They cannot change its account, placement, Amazon page or tag.
 - Team: everything, except team invite links and role changes, which are owner only.
 - Nobody can delete a link.
@@ -151,6 +157,7 @@ Optional. A deep link opens the Amazon app on a phone, where the shopper is alre
 What happens after that:
 
 - Every tracked, live link of that product gets a LinkTwin link pointing at its full tagged Amazon address. Creators copy that one. The plain Amazon link stays on the card as a fallback.
+- **TikTok links are left out.** A deep link cannot be used on TikTok, so a link made for TikTok never gets one: the creator is shown the plain Amazon link only, with a line saying it is the one to post. A TikTok link that was given a deep link before this rule keeps it in LinkTwin, but the tracker no longer shows it. The list of platforms is `NO_DEEP_LINK` in `lib/util.ts`.
 - A link gets its deep link the moment its Amazon tag is attached. If the tag or the Amazon page address changes later, the same deep link is moved, so links already posted keep working.
 - If LinkTwin does not answer, the link is still made with the plain address, and Settings shows a button to make the missing deep links.
 - Only the team and the server can write a deep link. Creators cannot change their own.
@@ -168,7 +175,7 @@ The screen is laid out the way the tools creators already know are: on the left 
 
 1. Picks a model (Seedance 2.5, Wan 3.0 or MAGI-2). Each shows its price per second.
 2. Adds pictures: character sheets, location plates, an opening frame. Upload, drop or paste. Every picture is shrunk to a 2048px JPEG in the browser first, so there is never a "wrong file type" or "too big" error, and it is kept in their library so it is uploaded once and reused.
-3. Pastes the prompt. Each `@Image1`, `@Image2` in it is tinted: purple if that picture is attached, red if it is not.
+3. Pastes the prompt. Each `@Image1`, `@Image2` in it is tinted: green if that picture is attached, red if it is not.
 4. Checks length, resolution, shape, sound and how many clips. The price is on the button.
 5. Presses Generate. The clip shows as rendering, then plays. Download, or press Reuse to load its prompt, pictures and settings back in.
 
@@ -261,6 +268,14 @@ Things only the owner can do, outside the code: keep two-step sign-in on for Ver
 
 ## Design
 
-Dark, with one purple accent, used sparingly. The signed-in app is graphite and off-white. The accent is kept for one thing per page (the sales line on a product's Overview) and the logo. Bars, shares and the active tab are white and grey. Teal means good (connected, saved, up), amber needs a look, rose is wrong or down. No gradients or glows. Type is IBM Plex Sans with Plex Mono for figures, and names are joined to their numbers by dotted receipt lines. The one bright object is the paper receipt in the public hero. The design pass used the unslop skill by Damir Sokolovsky ([@heydamir](https://x.com/heydamir), https://github.com/heydamir/unslop, CC BY 4.0).
+Graphite and chalk, with green as the one accent. Colour means direction: green is up (and on, tracked, picked), red is down (and wrong), amber needs a look. Nothing else is coloured, apart from the placement split bars, which use blue, aqua, amber and white so they never read as up or down.
 
-A product's Overview answers three questions in order: how much was sold (the total, against the same days of the month before, with sales per day), where it came from (by placement and by platform), and who sold it (creators ranked, then the individual links). `lib/overview.ts` builds those numbers and has no database in it. `components/app/Overview.tsx` lays them out.
+Every overview opens with one sales figure, very large, on top of its own chart. The chart runs the full width of the screen and takes the colour of the answer: green when the dates beat the ones before, red when they fell short, grey when there is nothing to compare with. The dashed line is those earlier dates. Overviews default to the last 30 days (the last 30 days Amazon has reported, so it is always 30 against 30). Lists such as Creators and Earnings default to this month. When most days have no sales (one creator's links, say) the line is a 7-day average, and the reading for each day is still that day's real numbers.
+
+Type is Instrument Sans, bundled with the site (no call to Google Fonts). Money headlines use its narrowest width so they can run very large and still fit a phone. Plex Mono is kept for things people copy: links, tags and IDs.
+
+Getting around: a strip down the left with one tile per brand (it opens to show names when the pointer is on it), a bar across the top that says where you are and jumps to any brand or product, and tabs under it for the brand (Overview, Products, Creators, Settings) or the product (Overview, Creators, Earnings, Links, Settings). On a phone the strip is hidden and the top bar does the same job. Creators get no tabs: Home, a brand's products, and their links for a product.
+
+`components/app/Shell.tsx` is the strip and the top bar. `components/app/Hero.tsx` is the figure, its chart (`HeroChart.tsx`) and the row of numbers under it. `lib/trend.ts` works out the total, the comparison and the points for the chart, and has no layout in it. `lib/overview.ts` builds a product's breakdowns (where it came from, who sold it, which links).
+
+The one bright object on the public site is the paper receipt in the hero. The original design pass used the unslop skill by Damir Sokolovsky ([@heydamir](https://x.com/heydamir), https://github.com/heydamir/unslop, CC BY 4.0).

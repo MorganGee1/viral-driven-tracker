@@ -54,7 +54,7 @@ export default async function JoinGenerator({ params, searchParams }: { params: 
                 You have been invited to the Viral Driven generator. Sign in with Discord, add your pictures, paste a prompt and press Generate. You get a monthly budget, and you always see the price before you send a clip.
               </p>
               <div className="mt-6"><DiscordButton next={`/join/generate/${code}/accept`} /></div>
-              <p className="mt-5 font-mono text-xs leading-5 text-ink-3">
+              <p className="mt-5 num text-[13px] leading-5 text-ink-3">
                 Discord is the only way in, so the team always knows who made what. We read your Discord name, ID and avatar. Nothing else, and we never post for you.
               </p>
             </>

@@ -1,26 +1,32 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMe, getProduct } from "@/lib/data";
-import { ProductTabs } from "@/components/app/ProductTabs";
+import { Page } from "@/components/app/Page";
+import { Tabs } from "@/components/app/Tabs";
 import { isTeamRole } from "@/lib/util";
 
 export default async function ProductLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
   const me = (await getMe())!;
+  // A creator only gets a product they picked. Anything else is "not here", whether it exists or not.
   const data = await getProduct(id);
   if (!data) notFound();
-  const { product, brand } = data;
-  const team = isTeamRole(me.role);
+  const { product } = data;
+  const base = `/app/products/${id}`;
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        {team ? <Link href={`/app/brands/${brand.id}`} className="text-ink-3 hover:text-ink">{brand.name}</Link> : <span className="text-ink-3">{brand.name}</span>}
-        <span className="text-ink-3">/</span>
-        <span className="text-lg font-medium">{product.name}</span>
-        {product.status === "archived" && <span className="pill-muted">archived</span>}
-      </div>
-      {team && <div className="mt-4"><ProductTabs id={id} /></div>}
-      <div className="mt-6">{children}</div>
-    </div>
+    <>
+      {isTeamRole(me.role) && (
+        <Tabs label={`${product.name} pages`} tabs={[
+          { href: base, label: "Overview", icon: "home", exact: true },
+          { href: `${base}/creators`, label: "Creators", icon: "people" },
+          { href: `${base}/earnings`, label: "Earnings", icon: "money" },
+          { href: `${base}/links`, label: "Links", icon: "link" },
+          { href: `${base}/settings`, label: "Settings", icon: "gear", also: [`${base}/import`] },
+        ]} />
+      )}
+      <Page>
+        {product.status === "archived" && <p className="mb-5 rounded-xl border border-line-2 px-4 py-3 text-sm text-ink-2">This product is archived. Creators cannot see it. Its sales stay in the reports.</p>}
+        {children}
+      </Page>
+    </>
   );
 }

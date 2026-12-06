@@ -4,6 +4,7 @@ import { setRole } from "@/lib/actions";
 import { getOrigin } from "@/lib/origin";
 import { Flash } from "@/components/app/Flash";
 import { InvitePanel } from "@/components/app/InvitePanel";
+import { Page } from "@/components/app/Page";
 import { ROLE_LABEL, fmtDay, isTeamRole } from "@/lib/util";
 
 export default async function Team({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; q?: string }> }) {
@@ -25,8 +26,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ o
     <div className="flex min-w-0 flex-1 items-center gap-3">
       {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full" /> : <div className="h-9 w-9 shrink-0 rounded-full bg-line-2" />}
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium">{p.username}{p.id === me.id && <span className="ml-2 font-mono text-xs text-ink-3">you</span>}</div>
-        <div className="truncate font-mono text-xs text-ink-3">
+        <div className="truncate text-sm font-medium">{p.username}{p.id === me.id && <span className="ml-2 num text-[13px] text-ink-3">you</span>}</div>
+        <div className="truncate num text-[13px] text-ink-3">
           {p.discord_username ? `@${p.discord_username} · ` : ""}joined {fmtDay(p.created_at.slice(0, 10), { day: "numeric", month: "short", year: "numeric" })}
         </div>
       </div>
@@ -46,7 +47,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ o
     );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <Page width="max-w-4xl" className="space-y-8">
       <Flash ok={sp.ok} error={sp.error} />
       <div>
         <div className="label">Team · {staff.length} {staff.length === 1 ? "person" : "people"}</div>
@@ -75,24 +76,24 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ o
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <div className="label">Creators · {creatorCount}</div>
-            <p className="mt-2 text-sm text-ink-2">Everyone who has signed in with Discord. They join products through invite links on each product&apos;s Creators tab.</p>
+            <p className="mt-2 text-sm text-ink-2">Everyone who has signed in with Discord. They join a brand through its invite link (the brand&apos;s Creators tab), then pick products themselves.</p>
           </div>
           <form method="get" className="ml-auto"><input name="q" defaultValue={sp.q ?? ""} placeholder="Search creators" className="input w-48 py-1.5" aria-label="Search creators" /></form>
         </div>
         <div className="mt-4 space-y-2">
-          {creators.length === 0 && <div className="card p-5 font-mono text-xs text-ink-3">{q ? "No creator matches that search." : "No creators have signed in yet."}</div>}
+          {creators.length === 0 && <div className="card p-5 num text-[13px] text-ink-3">{q ? "No creator matches that search." : "No creators have signed in yet."}</div>}
           {creators.map((p) => {
             const list = joined(p.id);
             return (
               <div key={p.id} className="card flex flex-wrap items-center gap-3 p-3">
                 {person(p)}
-                <span className="font-mono text-xs text-ink-3">{list.length ? list.join(", ") : "not in a product yet"}</span>
+                <span className="num text-[13px] text-ink-3">{list.length ? list.join(", ") : "not in a product yet"}</span>
                 {roleForm(p)}
               </div>
             );
           })}
         </div>
       </div>
-    </div>
+    </Page>
   );
 }

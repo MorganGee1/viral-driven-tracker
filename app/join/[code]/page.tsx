@@ -54,15 +54,17 @@ export default async function Join({ params, searchParams }: { params: Promise<{
             <>
               <div className="label">{isTeam ? "Team invite" : "Creator invite"}</div>
               <h1 className="mt-2 text-2xl font-medium">
-                {isTeam ? "Join the team" : <>Join {preview.product}</>}
+                {isTeam ? "Join the team" : <>Join {preview.brand ?? preview.product}</>}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-ink-2">
                 {isTeam
                   ? "You have been invited as a team member. You will see every brand, creator, link and sale."
-                  : <>You have been invited to make tracking links for <strong className="text-ink">{preview.product}</strong>{preview.brand ? <> by {preview.brand}</> : null}. Sign in with Discord and make a link for each place you post. You&apos;ll see the sales those links bring in.</>}
+                  : preview.product
+                    ? <>You have been invited to promote <strong className="text-ink">{preview.product}</strong>{preview.brand ? <> by {preview.brand}</> : null}. Sign in with Discord and make a link for each place you post. You&apos;ll see the sales those links bring in, and you can pick more {preview.brand ?? "of the brand's"} products once you are in.</>
+                    : <>You have been invited to promote <strong className="text-ink">{preview.brand}</strong>. Sign in with Discord, pick the products you want, and make a link for each place you post. You&apos;ll see the sales those links bring in.</>}
               </p>
               <div className="mt-6"><DiscordButton next={`/join/${code}/accept`} /></div>
-              <p className="mt-5 font-mono text-xs leading-5 text-ink-3">
+              <p className="mt-5 num text-[13px] leading-5 text-ink-3">
                 Discord is the only way in, so the team always knows who is who. We read your Discord name, ID and avatar. Nothing else, and we never post for you.
               </p>
             </>

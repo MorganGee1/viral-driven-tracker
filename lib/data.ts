@@ -17,7 +17,7 @@ export type Link = {
   deep_url: string | null; deep_id: string | null; deep_dest: string | null;
 };
 export type Invite = {
-  id: string; code: string; name: string; role: "creator" | "team"; product_id: string | null;
+  id: string; code: string; name: string; role: "creator" | "team"; product_id: string | null; brand_id: string | null;
   active: boolean; expires_at: string | null; max_uses: number | null; uses: number; created_at: string;
 };
 export type DayRow = Totals & { day: string };
@@ -126,14 +126,38 @@ export async function getAllMemberships() {
     supabase.from("memberships").select("creator_id, product_id").order("product_id").order("creator_id").range(a, b));
 }
 
-export async function getInvites(filter: { product?: string; role: "creator" | "team" }) {
+/** Invite links. A brand's own links (brand), the older one-product links (product), or the team's. */
+export async function getInvites(filter: { product?: string; brand?: string; role: "creator" | "team" }) {
   const supabase = await createClient();
-  let q = supabase.from("invites").select("id, code, name, role, product_id, active, expires_at, max_uses, uses, created_at").eq("role", filter.role);
+  let q = supabase.from("invites").select("id, code, name, role, product_id, brand_id, active, expires_at, max_uses, uses, created_at").eq("role", filter.role);
   if (filter.product) q = q.eq("product_id", filter.product);
+  if (filter.brand) q = q.eq("brand_id", filter.brand);
   const { data, error } = await q.order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as Invite[];
 }
+
+/** Everyone let into a brand through an invite link. Team only sees more than their own row. */
+export async function getBrandMembers(brandId?: string) {
+  const supabase = await createClient();
+  return fetchAll<{ brand_id: string; creator_id: string; joined_at: string }>((a, b) => {
+    let q = supabase.from("brand_memberships").select("brand_id, creator_id, joined_at");
+    if (brandId) q = q.eq("brand_id", brandId);
+    return q.order("joined_at").order("creator_id").range(a, b);
+  });
+}
+
+export type CatalogItem = { product_id: string; brand_id: string; name: string; joined: boolean };
+/**
+ * For a creator: every live product of the brands they are in, and whether they have picked it.
+ * The products table only shows a creator the ones they picked. This is how they see the rest.
+ */
+export const getCatalog = cache(async (): Promise<CatalogItem[]> => {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_catalog");
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as CatalogItem[]).sort((a, b) => a.name.localeCompare(b.name));
+});
 
 // ---------- numbers ----------
 type Scope = { product?: string; brand?: string; from: string | null; to: string | null };
