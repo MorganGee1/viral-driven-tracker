@@ -1,13 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createDeepLink, linktwinConfigured, updateDeepLink } from "@/lib/linktwin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { NO_DEEP_LINK, isTeamRole, taggedUrl, type Role } from "@/lib/util";
+import { isTeamRole, taggedUrl, takesDeepLink, type Role } from "@/lib/util";
 
 export type DeepSync = { made: number; updated: number; failed: number; left: number; message?: string };
 const NOTHING: DeepSync = { made: 0, updated: 0, failed: 0, left: 0 };
 
 type Row = {
-  id: string; short_id: string; product_id: string; page_id: string; owner_id: string; name: string;
+  id: string; short_id: string; product_id: string; page_id: string; owner_id: string; name: string; platform: string;
   amazon_tag: string | null; deep_url: string | null; deep_id: string | null; deep_dest: string | null;
 };
 
@@ -23,7 +23,8 @@ export function deepWriter(role: Role, session: SupabaseClient): SupabaseClient 
 
 /**
  * Makes or updates deep links for tracked, live links in products that have deep links switched on.
- * Links made for TikTok are left out: a deep link cannot be used there, so they stay plain Amazon links.
+ * A deep link cannot be used on TikTok, so a TikTok link is never given one. A TikTok link that already
+ * has one (from before this rule) is still kept pointing at the right address, so it carries on working.
  * Narrow it with a product, a brand or a list of links. Does at most `limit` LinkTwin calls per run
  * and reports how many links are still waiting, so one slow run never holds a page up.
  */
@@ -39,9 +40,8 @@ export async function syncDeepLinks(
   const productIds = products.map((p) => p.id);
 
   let lq = db.from("links")
-    .select("id, short_id, product_id, page_id, owner_id, name, amazon_tag, deep_url, deep_id, deep_dest")
+    .select("id, short_id, product_id, page_id, owner_id, name, platform, amazon_tag, deep_url, deep_id, deep_dest")
     .in("product_id", productIds).is("archived_at", null).not("amazon_tag", "is", null).order("created_at").limit(1000);
-  for (const platform of NO_DEEP_LINK) lq = lq.neq("platform", platform);
   if (scope.linkIds?.length) lq = lq.in("id", scope.linkIds);
   const [{ data: links }, { data: pages }, { data: brands }] = await Promise.all([
     lq,
@@ -54,7 +54,7 @@ export async function syncDeepLinks(
 
   const todo = ((links ?? []) as Row[])
     .map((l) => ({ l, dest: taggedUrl(pageUrl.get(l.page_id) ?? "", l.amazon_tag) }))
-    .filter(({ l, dest }) => dest && (!l.deep_url || l.deep_dest !== dest));
+    .filter(({ l, dest }) => dest && (!l.deep_url || l.deep_dest !== dest) && (takesDeepLink(l.platform) || !!l.deep_id));
   if (!todo.length) return NOTHING;
   const batch = todo.slice(0, limit);
 

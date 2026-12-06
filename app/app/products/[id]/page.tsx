@@ -6,7 +6,7 @@ import {
 } from "@/lib/data";
 import { AutoForm } from "@/components/app/AutoForm";
 import { Flash } from "@/components/app/Flash";
-import { Hero, StatStrip, trendStats } from "@/components/app/Hero";
+import { Hero, trendStats } from "@/components/app/Hero";
 import { LinkRow } from "@/components/app/LinkRow";
 import { NewLinkForm } from "@/components/app/NewLinkForm";
 import { OverviewView } from "@/components/app/Overview";
@@ -76,10 +76,9 @@ async function CreatorLinks({ id, sp }: { id: string; sp: SP; me: Profile }) {
         </div>
       )}
 
-      <Hero size="md" label={label} cur={cur} trend={trend} through={through}
+      <Hero size="md" label={label} cur={cur} trend={trend} through={through} stats={links.length > 0 ? trendStats(trend, cur).filter((s) => s.label !== "Units") : undefined}
         filters={<AutoForm className="flex items-center gap-2"><PeriodSelect period={period} compact /></AutoForm>}
         note={<>Amazon takes a day or two to report a sale, so today always looks low. <Link href={`/app/brands/${brand.id}`} className="text-ink-2 underline underline-offset-4 hover:text-ink">More {brand.name} products</Link></>} />
-      {links.length > 0 && <StatStrip stats={trendStats(trend, cur).filter((s) => s.label !== "Units")} />}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* on a phone: someone with links wants to copy one, so the links come first. With none yet, the form does. */}

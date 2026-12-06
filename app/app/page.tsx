@@ -4,12 +4,12 @@ import { addBrand } from "@/lib/actions";
 import { CreatorProducts } from "@/components/app/CreatorProducts";
 import { Delta } from "@/components/app/Delta";
 import { Flash } from "@/components/app/Flash";
-import { Hero, StatStrip, trendStats } from "@/components/app/Hero";
+import { Hero, trendStats } from "@/components/app/Hero";
 import { Icon } from "@/components/app/Icon";
 import { Page, SectionHead } from "@/components/app/Page";
 import { Spark } from "@/components/app/Spark";
 import { loadTrend, type Trend } from "@/lib/trend";
-import { anchorPeriod, conversion, currencyFor, initials, isTeamRole, money, moneyParts, num, resolvePeriod } from "@/lib/util";
+import { anchorPeriod, conversion, currencyFor, isTeamRole, money, moneyParts, num, resolvePeriod } from "@/lib/util";
 
 type SP = { ok?: string; error?: string; new?: string };
 
@@ -34,8 +34,8 @@ function BrandFigure({ trend, cur }: { trend: Trend; cur: string }) {
   const m = moneyParts(trend.total.sales, cur);
   return (
     <>
-      <div className="figure mt-4 flex items-baseline whitespace-nowrap text-6xl sm:text-7xl">
-        <span className="mr-[0.06em] text-[0.5em] text-ink-2">{m.symbol}</span>{m.whole}<span className="text-[0.42em] text-ink-2">.{m.fraction}</span>
+      <div className="figure mt-4 flex items-baseline whitespace-nowrap text-5xl sm:text-6xl">
+        <span className="mr-[0.06em] text-[0.55em] text-ink-2">{m.symbol}</span>{m.whole}<span className="text-[0.5em] text-ink-2">.{m.fraction}</span>
       </div>
       <p className="mt-3 text-sm">
         {trend.before && trend.compare
@@ -85,6 +85,7 @@ async function CreatorHome({ sp, me }: { sp: SP; me: Profile }) {
       {/* Someone with no link yet has nothing to count: the two steps lead instead of a figure that says zero. */}
       {liveLinks === 0 ? null : trend && one
         ? <Hero label="Your sales, last 30 days" cur={one} trend={trend} through={through}
+            stats={[...trendStats(trend, one).filter((s) => s.label !== "Units"), { label: "Live links", value: num(liveLinks), sub: `${num(picked.length)} ${picked.length === 1 ? "product" : "products"}` }]}
             note={`Across ${num(picked.length)} ${picked.length === 1 ? "product" : "products"} and ${num(liveLinks)} ${liveLinks === 1 ? "link" : "links"}. Only you and the team can see your numbers.`} />
         : <h1 className="text-3xl font-medium">Your brands</h1>}
 
@@ -101,10 +102,6 @@ async function CreatorHome({ sp, me }: { sp: SP; me: Profile }) {
         </ol>
       )}
 
-      {trend && liveLinks > 0 && (
-        <StatStrip stats={[...trendStats(trend, one!).filter((s) => s.label !== "Units"), { label: "Live links", value: num(liveLinks), sub: `in ${num(picked.length)} ${picked.length === 1 ? "product" : "products"}` }]} />
-      )}
-
       <div id="products" className="scroll-mt-24 space-y-8">
         {brands.map((b) => {
           const cur = currencyFor(b.marketplace);
@@ -112,8 +109,7 @@ async function CreatorHome({ sp, me }: { sp: SP; me: Profile }) {
           const bt = perBrand?.get(b.id);
           return (
             <section key={b.id} aria-label={b.name} className="space-y-3">
-              <div className="flex items-center gap-3">
-                <span className="tile h-10 w-10">{initials(b.name)}</span>
+              <div className="flex items-end gap-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-xl font-medium">{b.name}</h2>
                   <p className="text-[13px] text-ink-3">{num(items.length)} {items.length === 1 ? "product" : "products"}, you promote {num(items.filter((i) => i.joined).length)}</p>
@@ -171,7 +167,7 @@ async function TeamHome({ sp }: { sp: SP }) {
     <Page className="space-y-8">
       <Flash ok={sp.ok} error={sp.error} />
       {all && one
-        ? <><Hero label="Sales across every brand, last 30 days" cur={one} trend={all} through={through} /><StatStrip stats={trendStats(all, one, { bonus: true })} /></>
+        ? <Hero label="Sales across every brand, last 30 days" cur={one} trend={all} through={through} stats={trendStats(all, one, { bonus: true })} />
         : (
           <div>
             <h1 className="text-3xl font-medium">{brands.length === 0 ? "Set up your first brand" : "Your brands"}</h1>
@@ -189,10 +185,9 @@ async function TeamHome({ sp }: { sp: SP }) {
             const nCreators = count(members, (m) => m.brand_id, b.id);
             const nLinks = links.filter((l) => !l.archived_at && productBrand.get(l.product_id) === b.id).length;
             return (
-              <Link key={b.id} href={`/app/brands/${b.id}`} className="card flex flex-col overflow-hidden transition-colors hover:border-line-2">
+              <Link key={b.id} href={`/app/brands/${b.id}`} className="card flex flex-col overflow-hidden transition-colors hover:bg-panel-2">
                 <div className="p-5 pb-0 sm:p-6 sm:pb-0">
                   <div className="flex items-center gap-3">
-                    <span className="tile h-10 w-10">{initials(b.name)}</span>
                     <span className="min-w-0 flex-1 truncate text-xl font-medium">{b.name}</span>
                     <span className="pill-muted">{b.marketplace}</span>
                   </div>
@@ -212,10 +207,7 @@ async function TeamHome({ sp }: { sp: SP }) {
       )}
 
       <details id="new-brand" className="card scroll-mt-24 p-5 sm:p-6" open={brands.length === 0 || sp.new === "1"}>
-        <summary className="flex cursor-pointer select-none items-center gap-3">
-          <span className="tile h-10 w-10 border border-dashed border-line-2 bg-transparent text-ink-2"><Icon name="plus" size={16} /></span>
-          <span className="text-base font-medium">Add a brand</span>
-        </summary>
+        <summary className="flex cursor-pointer select-none items-center gap-2 text-base font-medium"><Icon name="plus" size={16} className="text-ink-3" />Add a brand</summary>
         <form action={addBrand} className="mt-5 grid max-w-2xl grid-cols-1 gap-3 sm:grid-cols-[1fr_200px_auto]">
           <input name="name" required maxLength={80} placeholder="Brand name" className="input" aria-label="Brand name" />
           <select name="marketplace" className="select" defaultValue="US" aria-label="Amazon marketplace">

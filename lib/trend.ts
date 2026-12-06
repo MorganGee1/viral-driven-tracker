@@ -1,24 +1,29 @@
 import { getBonus, getDailyTotals } from "@/lib/data";
-import type { TrendPoint } from "@/components/app/HeroChart";
+import type { TrendPoint } from "@/components/app/SalesChart";
 import {
-  ZERO, addDays, addTotals, daySeries, fmtDay, money, num, previousWindow, todayLA, toneOf,
+  ZERO, addDays, addTotals, daySeries, fmtDay, money, moneyShort, niceMax, num, previousWindow, todayLA, toneOf,
   type Period, type Tone, type Totals,
 } from "@/lib/util";
 
 /**
  * Everything the top of an overview shows: the total for the dates, the same total for the dates before,
- * which way it went, and one point per day for the chart behind the figure.
+ * which way it went, and one point per day for the chart under the figure.
  */
 export type Trend = {
   total: Totals;
   before: Totals | null;   // null when there is nothing sensible to compare with
-  tone: Tone;              // sales against the dates before: this is what colours the chart
+  tone: Tone;              // sales against the dates before: this is what colours the line
   compare: string | null;  // "previous 30 days", or "1 to 19 Oct"
   prev: { from: string; to: string } | null; // those earlier dates, for pages that break the comparison down further
   bonus: number | null;    // Brand Referral Bonus, team only. null when it was not asked for
   bonusBefore: number | null;
   points: TrendPoint[];
-  max: number;
+  max: number;             // a round number at or above the highest day, for the top of the chart
+  ticks: { at: number; label: string }[];
+  /** A line when most days have sales. Bars when they come a few a week (one creator's links): a line through mostly-zero days is a row of spikes nobody can read. */
+  form: "line" | "bars";
+  best: number | null;     // which point was the one best day (null when nothing sold, or when several days tie)
+  jump: string | null;     // "Sat 14 Nov, up $812.40 on the day before": the biggest rise from one day to the next
   summary: string;
 };
 
@@ -54,28 +59,31 @@ export async function loadTrend(opts: {
 
   const byDay = new Map(daily.map((d) => [d.day, d]));
   const beforeByDay = new Map((beforeDaily ?? []).map((d) => [d.day, d]));
-  const series = daySeries(chartFrom, chartTo);
-  const raw = series.map((day, i) => {
+  const longDay = (day: string) => fmtDay(day, { weekday: "short", day: "numeric", month: "short" });
+  let best: number | null = null, jumpAt = -1, jumpBy = 0;
+  const points: TrendPoint[] = daySeries(chartFrom, chartTo).map((day, i, all) => {
+    const d = byDay.get(day);
+    const value = d?.sales ?? 0;
     const bDay = comparing && prev && addDays(prev.from, i) <= prev.to ? addDays(prev.from, i) : null;
-    return { day, d: byDay.get(day), bDay, was: bDay ? beforeByDay.get(bDay)?.sales ?? 0 : null };
-  });
-  // One creator's sales come a few a week: drawn day by day that is a row of spikes that says nothing about
-  // which way things are going. When most days have no sales, the line is a 7-day average instead.
-  // The reading for each day (move across the chart) is always that day's real numbers.
-  const thin = raw.length >= 10 && raw.filter((r) => (r.d?.sales ?? 0) > 0).length < raw.length * 0.7;
-  const smooth = (vals: number[]) => (thin ? vals.map((_, i) => { const w = vals.slice(Math.max(0, i - 6), i + 1); return w.reduce((a, b) => a + b, 0) / w.length; }) : vals);
-  const plot = smooth(raw.map((r) => r.d?.sales ?? 0));
-  const wasIdx = raw.map((r, i) => (r.was === null ? -1 : i)).filter((i) => i >= 0);
-  const plotWas = smooth(wasIdx.map((i) => raw[i].was as number));
-  const points: TrendPoint[] = raw.map(({ day, d, bDay, was }, i) => {
+    const was = bDay ? beforeByDay.get(bDay)?.sales ?? 0 : null;
     const purchases = d?.purchases ?? 0;
+    // how the day moved against the day before it: this is what "where did it jump" is asking
+    const yesterday = i > 0 ? byDay.get(all[i - 1])?.sales ?? 0 : null;
+    const step = yesterday === null ? null : Math.round((value - yesterday) * 100) / 100;
+    if (value > 0 && (best === null || value > (byDay.get(all[best])?.sales ?? 0))) best = i;
+    if (step !== null && step > jumpBy) { jumpBy = step; jumpAt = i; }
     return {
-      day, label: fmtDay(day), value: d?.sales ?? 0, text: money(d?.sales ?? 0, cur),
+      day, label: fmtDay(day), long: longDay(day), value, text: money(value, cur),
       sub: `${num(purchases)} ${purchases === 1 ? "purchase" : "purchases"}, ${num(d?.clicks ?? 0)} ${d?.clicks === 1 ? "click" : "clicks"}`,
-      before: was, beforeText: bDay && was !== null ? `${fmtDay(bDay)}: ${money(was, cur)}` : null,
-      plot: plot[i], plotBefore: was === null ? null : plotWas[wasIdx.indexOf(i)],
+      step, stepText: step === null ? null : step === 0 ? "Same as the day before" : `${money(Math.abs(step), cur)} ${step > 0 ? "more" : "less"} than the day before`,
+      before: was, beforeLabel: bDay ? fmtDay(bDay) : null, beforeText: bDay && was !== null ? money(was, cur) : null,
     };
   });
+  const max = niceMax(Math.max(0, ...points.map((p) => Math.max(p.value, p.before ?? 0))));
+  const selling = points.filter((p) => p.value > 0).length;
+  const form = points.length >= 10 && selling < points.length * 0.7 ? "bars" : "line";
+  const top = best === null ? 0 : points[best].value;
+  const oneBest = best !== null && points.filter((p) => p.value === top).length === 1;
   const days = prev ? daySeries(prev.from, prev.to).length : 0;
   return {
     total, before,
@@ -84,7 +92,11 @@ export async function loadTrend(opts: {
     prev: comparing && prev ? { from: prev.from, to: prev.to } : null,
     bonus, bonusBefore: comparing ? bonusBefore : null,
     points,
-    max: Math.max(0.01, ...points.map((p) => Math.max(p.plot, p.plotBefore ?? 0))),
-    summary: `${heading}: ${money(total.sales, cur)} across ${points.length} ${points.length === 1 ? "day" : "days"}${period.from ? "" : ", last 90 days shown"}${thin ? ". The line is a 7-day average" : ""}. Use the arrow keys to read each day.`,
+    max,
+    ticks: [0, max / 2, max].map((at) => ({ at, label: moneyShort(at, cur) })),
+    form,
+    best: oneBest ? best : null,
+    jump: form === "line" && jumpAt > 0 && jumpBy > 0 ? `${points[jumpAt].long}, up ${money(jumpBy, cur)} on the day before` : null,
+    summary: `${heading}: ${money(total.sales, cur)} across ${points.length} ${points.length === 1 ? "day" : "days"}${period.from ? "" : ", last 90 days shown"}. Use the arrow keys to read each day.`,
   };
 }

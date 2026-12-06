@@ -17,9 +17,9 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const used = (pageId: string) => links.filter((l) => l.page_id === pageId).length;
   const deepReady = linktwinConfigured();
   const pageUrl = new Map(pages.map((p) => [p.id, p.url]));
-  // TikTok links never get a deep link, so they are not counted as waiting for one
-  const tracked = links.filter((l) => !l.archived_at && l.amazon_tag && takesDeepLink(l.platform));
-  const tiktok = links.filter((l) => !l.archived_at && !takesDeepLink(l.platform)).length;
+  // a TikTok link is never given a deep link, so it is not counted as waiting for one (one that already has one still counts)
+  const tracked = links.filter((l) => !l.archived_at && l.amazon_tag && (takesDeepLink(l.platform) || l.deep_id));
+  const tiktok = links.filter((l) => !l.archived_at && !takesDeepLink(l.platform) && !l.deep_url).length;
   const deepMissing = tracked.filter((l) => !l.deep_url || l.deep_dest !== copyUrl(false, l, pageUrl.get(l.page_id) ?? "").plain).length;
 
   return (
@@ -87,7 +87,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
         <p className="text-sm leading-relaxed text-ink-2">
           A deep link opens the Amazon app on a phone, where the shopper is already signed in, instead of the browser inside Instagram or TikTok.
           With this on, every tracked Instagram, Facebook and other link of {product.name} gets one through LinkTwin and creators copy that. The plain Amazon link stays available as a fallback.
-          TikTok links are left out: a deep link cannot be used there, so a TikTok link is always the plain Amazon link{tiktok > 0 ? ` (${tiktok} of them here)` : ""}.
+          TikTok links are left out: a deep link cannot be used there, so a new TikTok link is always the plain Amazon link{tiktok > 0 ? ` (${tiktok} of them here)` : ""}. TikTok links that already had a deep link keep it.
         </p>
         {!deepReady ? (
           <p className="num text-[13px] leading-relaxed text-amber">LinkTwin is not set up on this site yet. Add LINKTWIN_API_KEY in Vercel, redeploy, then switch this on.</p>

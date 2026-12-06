@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { joinProduct } from "@/lib/actions";
 import type { CatalogItem } from "@/lib/data";
-import { initials, money, num, type Totals } from "@/lib/util";
+import { money, num, type Totals } from "@/lib/util";
 
 /**
  * A brand's products as a creator sees them. The ones they promote show what their links sold and lead to
@@ -25,7 +25,6 @@ export function CreatorProducts({ items, totals, liveLinks, cur, back }: {
         return (
           <li key={i.product_id}>
             <Link href={`/app/products/${i.product_id}`} className="flex items-center gap-4 px-4 py-4 transition-colors hover:bg-panel-2 sm:px-5">
-              <span className="tile h-11 w-11">{initials(i.name)}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-medium">{i.name}</span>
                 {n === 0 ? <span className="block truncate text-[13px] text-ink-3">No links yet</span> : (
@@ -44,9 +43,8 @@ export function CreatorProducts({ items, totals, liveLinks, cur, back }: {
       })}
       {rest.map((i) => (
         <li key={i.product_id} className="flex items-center gap-4 px-4 py-4 sm:px-5">
-          <span className="tile h-11 w-11 border border-dashed border-line-2 bg-transparent text-ink-2">{initials(i.name)}</span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-base font-medium">{i.name}</span>
+            <span className="block truncate text-base font-medium text-ink-2">{i.name}</span>
             <span className="block truncate text-[13px] text-ink-3">Not promoting yet</span>
           </span>
           <form action={joinProduct}>

@@ -33,13 +33,6 @@ export const PLATFORM_SHORT: Record<Platform, string> = { instagram: "IG", faceb
 export const ROLE_LABEL: Record<Role, string> = { owner: "Owner", team: "Team", creator: "Creator" };
 export const isTeamRole = (r: Role | undefined | null) => r === "owner" || r === "team";
 
-/** Two letters for a brand or product tile: "Serene Herbs" is SH, "Rosabella" is RO. */
-export function initials(name: string) {
-  const words = name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  return (words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words[1][0]).toUpperCase();
-}
-
 /** "IG Bio", "FB ManyChat": what the link name is pre-filled with. */
 export function defaultLinkName(platform: Platform, placement: Placement) {
   return [PLATFORM_SHORT[platform], PLACEMENTS[placement]].filter(Boolean).join(" ");
@@ -63,8 +56,9 @@ export const conversion = (purchases: number, clicks: number) => (clicks > 0 ? `
 
 // ---------- the link a creator copies ----------
 /**
- * Platforms where a LinkTwin deep link cannot be used. Links made for these never get one: the creator
- * copies the plain tagged Amazon address, and there is no second link on the card to pick by mistake.
+ * Platforms where a LinkTwin deep link cannot be used. A new link made for one of these never gets one:
+ * the creator copies the plain tagged Amazon address, and there is no second link on the card to pick by
+ * mistake. A link that was given a deep link before this rule keeps it, so nothing already posted changes.
  */
 export const NO_DEEP_LINK: Platform[] = ["tiktok"];
 export const takesDeepLink = (platform: string) => !NO_DEEP_LINK.includes(platform as Platform);
@@ -72,17 +66,18 @@ export const takesDeepLink = (platform: string) => !NO_DEEP_LINK.includes(platfo
 /**
  * The address a creator should copy for a link. With deep links on for the product and a deep link made,
  * that is the deep link (it opens the Amazon app). Otherwise it is the plain tagged Amazon address.
- * A TikTok link is always the plain address, even if a deep link was made for it in the past.
+ * A TikTok link with no deep link stays the plain address for good. One that already has a deep link
+ * (made before TikTok was left out) keeps showing it, exactly as before.
  */
 export function copyUrl(deepLinksOn: boolean, link: { deep_url: string | null; amazon_tag: string | null; platform: string }, pageUrl: string) {
   const plain = taggedUrl(pageUrl, link.amazon_tag);
-  const allowed = deepLinksOn && takesDeepLink(link.platform);
-  const deep = allowed && link.deep_url ? link.deep_url : null;
+  const can = takesDeepLink(link.platform);
+  const deep = deepLinksOn && link.deep_url ? link.deep_url : null;
   return {
     url: deep ?? plain, plain, deep: !!deep,
-    waiting: allowed && !deep && !!link.amazon_tag,
-    /** the product uses deep links, but this platform cannot: say so on the link */
-    plainOnly: deepLinksOn && !takesDeepLink(link.platform),
+    waiting: deepLinksOn && can && !deep && !!link.amazon_tag,
+    /** the product uses deep links, but this platform cannot and this link has none: say so on the link */
+    plainOnly: deepLinksOn && !can && !deep,
   };
 }
 

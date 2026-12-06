@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CreatorRow, Overview, SourceRow } from "@/lib/overview";
 import { SplitBar } from "@/components/app/Charts";
-import { Hero, StatStrip, trendStats } from "@/components/app/Hero";
+import { Hero, trendStats } from "@/components/app/Hero";
 import type { Trend } from "@/lib/trend";
 import { conversion, money, num, share } from "@/lib/util";
 
@@ -99,7 +99,7 @@ export function OverviewView({ productId, cur, label, trend, through, chosen, ke
   return (
     <div className="space-y-8">
       {/* ---------- how much ---------- */}
-      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters}
+      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters} stats={trendStats(trend, cur, { bonus: true })}
         note={<>
           {chosen
             ? <>From {num(o.liveLinks)} {o.liveLinks === 1 ? "link" : "links"}.</>
@@ -107,7 +107,6 @@ export function OverviewView({ productId, cur, label, trend, through, chosen, ke
           {" "}Sales include brand halo.
           {chosen && <>{" "}<Link href={href("")} className="text-ink-2 underline underline-offset-4 hover:text-ink">Show every creator</Link></>}
         </>} />
-      <StatStrip stats={trendStats(trend, cur, { bonus: true })} />
 
       {/* ---------- where it came from ---------- */}
       <section className="card p-5 sm:p-6" aria-labelledby="ov-where">

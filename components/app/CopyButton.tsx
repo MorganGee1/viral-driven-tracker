@@ -19,7 +19,7 @@ export function CopyButton({ text, label = "Copy link", small = false, quiet = f
   }
   return (
     <button type="button" onClick={copy}
-      className={`btn shrink-0 ${small ? "btn-sm" : ""} ${done ? "bg-sky text-bg" : quiet ? "border border-line-2 bg-panel text-ink hover:bg-panel-2" : "bg-ink text-bg hover:bg-white"}`}>
+      className={`btn shrink-0 ${small ? "btn-sm" : ""} ${done ? "bg-ink text-bg" : quiet ? "bg-panel-2 text-ink hover:bg-line-2" : "bg-accent font-semibold text-bg hover:bg-[#5fe598]"}`}>
       {done ? "Copied" : label}
     </button>
   );

@@ -8,12 +8,12 @@ import { AutoForm } from "@/components/app/AutoForm";
 import { CreatorProducts } from "@/components/app/CreatorProducts";
 import { Delta } from "@/components/app/Delta";
 import { Flash } from "@/components/app/Flash";
-import { Hero, StatStrip, trendStats } from "@/components/app/Hero";
+import { Hero, trendStats } from "@/components/app/Hero";
 import { Icon } from "@/components/app/Icon";
 import { Page, SectionHead } from "@/components/app/Page";
 import { PeriodSelect } from "@/components/app/PeriodSelect";
 import { loadTrend } from "@/lib/trend";
-import { ZERO, addTotals, anchorPeriod, conversion, currencyFor, initials, isTeamRole, money, num, resolvePeriod, salesLabel, share, type Period, type Totals } from "@/lib/util";
+import { ZERO, addTotals, anchorPeriod, conversion, currencyFor, isTeamRole, money, num, resolvePeriod, salesLabel, share, type Period, type Totals } from "@/lib/util";
 
 type SP = { period?: string; from?: string; to?: string; ok?: string; error?: string };
 
@@ -51,8 +51,8 @@ async function CreatorBrand({ brand, sp }: { brand: Brand; sp: SP }) {
   return (
     <Page className="space-y-8">
       <Flash ok={sp.ok} error={sp.error} />
-      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)} />
-      {picked > 0 && <StatStrip stats={trendStats(trend, cur).filter((s) => s.label !== "Units")} />}
+      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)}
+        stats={picked > 0 ? trendStats(trend, cur).filter((s) => s.label !== "Units") : undefined} />
       <section className="space-y-4">
         <SectionHead title={`${brand.name} products`}
           note={picked === 0 ? "Pick the ones you want to promote. You can add more whenever you like." : `You promote ${num(picked)} of ${num(items.length)}. Press Promote this to add another.`} />
@@ -123,9 +123,8 @@ async function TeamBrand({ brand, sp }: { brand: Brand; sp: SP }) {
         </ol>
       )}
 
-      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)}
+      <Hero label={label} cur={cur} trend={trend} through={through} filters={filters(period, sp)} stats={trendStats(trend, cur, { bonus: true })}
         note={`From ${num(creatorCount)} ${creatorCount === 1 ? "creator" : "creators"} across ${num(live)} ${live === 1 ? "product" : "products"}. Sales include brand halo.`} />
-      <StatStrip stats={trendStats(trend, cur, { bonus: true })} />
 
       <section className="card p-5 sm:p-6">
         <SectionHead title="By product" right={<Link href={`/app/brands/${id}/products`} className="btn-ghost btn-sm">All products</Link>} />
@@ -148,7 +147,6 @@ async function TeamBrand({ brand, sp }: { brand: Brand; sp: SP }) {
                   <tr key={p.id} className="border-t border-line">
                     <th scope="row" className="py-3 text-left font-normal">
                       <Link href={`/app/products/${p.id}${keep}`} className="group flex items-center gap-3">
-                        <span className="tile h-9 w-9 text-xs">{initials(p.name)}</span>
                         <span className="min-w-0">
                           <span className="block truncate text-[15px] font-medium underline-offset-4 group-hover:underline">{p.name}{p.status === "archived" && <span className="pill-muted ml-2">archived</span>}</span>
                           <span className="mt-1.5 block h-1 w-28 overflow-hidden rounded-full bg-line sm:w-44"><span className="block h-full rounded-full bg-ink" style={{ width: `${top > 0 ? (t.sales / top) * 100 : 0}%` }} /></span>

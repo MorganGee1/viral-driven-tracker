@@ -1,24 +1,25 @@
 @import "tailwindcss";
 
 /*
-  Direction: graphite and chalk, with green as the one accent.
-  Colour means direction. Green is up (and on, tracked, joined). Red is down (and wrong). The big sales
-  figure on every overview sits on its own chart, and that chart is green when sales are up on the
-  dates before and red when they are down. Everything else stays chalk on graphite.
-  Type is Instrument Sans. Money headlines are set at its narrowest width so they can run very large
-  and still fit a phone. Plex Mono is kept for things people copy: links, tags and IDs.
+  Direction: a dark green ledger. Deep green-black ground, chalk text, one green.
+  Colour means direction. Green is up (and on, tracked, picked). Red is down (and wrong).
+  The line on a sales chart is green when the dates beat the ones before and red when they fell short.
+  Pages read top to bottom like a statement: the figure, the numbers beside it, the chart of sales per
+  day, then the breakdowns. Few boxes: a filled panel where something needs holding, a hairline everywhere else.
+  Type is Instrument Sans. Money headlines are set at its narrowest width, heavy and tight.
+  Plex Mono is kept for things people copy: links, tags and IDs.
   The one bright object on the public site is the paper receipt in the hero.
 */
 @theme {
-  --color-bg: #0c0e0d;
-  --color-panel: #141716;
-  --color-panel-2: #1c201e;
-  --color-line: rgb(236 240 236 / 0.08);
-  --color-line-2: rgb(236 240 236 / 0.16);
+  --color-bg: #0a100d;
+  --color-panel: #111915;
+  --color-panel-2: #19241e;
+  --color-line: rgb(214 240 224 / 0.09);
+  --color-line-2: rgb(214 240 224 / 0.18);
   /* three text roles */
   --color-ink: #f1f4f0;
-  --color-ink-2: #a7b0a9;
-  --color-ink-3: #7b857e;
+  --color-ink-2: #a5b3aa;
+  --color-ink-3: #77877d;
   /* the accent, and "up". The deeper shade is for large fills. */
   --color-accent: #3fd67f;
   --color-accent-2: #1f9a57;
@@ -46,9 +47,9 @@
 
 /* The signed-in app. Same palette; the name is kept because every app page sits inside it. */
 .app-theme {
-  --color-bg: #0c0e0d;
-  --color-panel: #141716;
-  --color-panel-2: #1c201e;
+  --color-bg: #0a100d;
+  --color-panel: #111915;
+  --color-panel-2: #19241e;
 }
 
 @layer base {
@@ -71,20 +72,22 @@
   .mono { font-family: var(--font-mono); }
   .label { @apply text-[13px] leading-5 text-ink-3; }
 
-  .btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98]; }
-  .btn-primary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] bg-ink text-bg hover:bg-white; }
-  .btn-ghost { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] border border-line-2 text-ink hover:bg-panel-2; }
-  .btn-danger { @apply inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-sm font-medium whitespace-nowrap transition-colors active:scale-[0.98] border border-down/40 text-down hover:bg-down/10; }
-  .btn-accent { @apply bg-accent text-bg hover:bg-white; }
+  /* Buttons are squared-off blocks. The main action on a screen is the green one. */
+  .btn { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap transition-colors active:translate-y-px; }
+  .btn-primary { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors active:translate-y-px bg-accent text-bg hover:bg-[#5fe598]; }
+  .btn-ghost { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap transition-colors active:translate-y-px bg-panel-2 text-ink hover:bg-line-2; }
+  .btn-danger { @apply inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap transition-colors active:translate-y-px border border-down/40 text-down hover:bg-down/10; }
+  .btn-accent { @apply bg-accent text-bg hover:bg-[#5fe598]; }
   .btn-lg { @apply h-12 px-6 text-base; }
-  .btn-sm { @apply h-8 px-3.5 text-[13px]; }
+  .btn-sm { @apply h-8 px-3 text-[13px]; }
 
-  .input { @apply w-full rounded-xl border border-line-2 bg-bg px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink; }
-  .select { @apply w-full rounded-xl border border-line-2 bg-bg py-2.5 pl-3.5 pr-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink appearance-none;
+  .input { @apply w-full rounded-lg border border-line-2 bg-bg px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink; }
+  .select { @apply w-full rounded-lg border border-line-2 bg-bg py-2.5 pl-3.5 pr-9 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-ink appearance-none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a7b0a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat; background-position: right 0.7rem center; }
 
-  .card { @apply rounded-2xl border border-line bg-panel; }
+  /* A panel holds something (a form, a list). It is filled, not outlined. */
+  .card { @apply rounded-xl bg-panel; }
 
   /* Small state tags. Green is on, grey is off, amber needs a look. */
   .pill { @apply inline-flex items-center rounded-md border px-2 text-xs leading-5 font-medium; }
@@ -94,10 +97,7 @@
   .big-number { font-variant-numeric: tabular-nums; }
   .num { font-variant-numeric: tabular-nums; }
   /* Money headlines: the narrow cut of the typeface, heavy, tight. */
-  .figure { font-stretch: 75%; font-weight: 600; letter-spacing: -0.02em; line-height: 0.9; font-variant-numeric: tabular-nums; }
-
-  /* A brand or product tile: two letters in a rounded square. */
-  .tile { @apply flex shrink-0 items-center justify-center rounded-xl bg-panel-2 text-[13px] font-semibold tracking-wide text-ink; }
+  .figure { font-stretch: 78%; font-weight: 600; letter-spacing: -0.005em; line-height: 0.95; font-variant-numeric: tabular-nums; }
 
   /* Signature: the dotted line a receipt runs between a name and its amount. */
   .leader { @apply min-w-4 flex-1 self-end border-b border-dotted border-ink-3/60; margin-bottom: 0.35em; }

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getBrand, getMe } from "@/lib/data";
-import { Tabs } from "@/components/app/Tabs";
+import { ContextHead } from "@/components/app/Shell";
 import { isTeamRole } from "@/lib/util";
 
 export default async function BrandLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
@@ -11,14 +11,13 @@ export default async function BrandLayout({ children, params }: { children: Reac
   const base = `/app/brands/${id}`;
   return (
     <>
-      {isTeamRole(me.role) && (
-        <Tabs label={`${brand.name} pages`} tabs={[
-          { href: base, label: "Overview", icon: "home", exact: true },
-          { href: `${base}/products`, label: "Products", icon: "box" },
-          { href: `${base}/creators`, label: "Creators", icon: "people" },
-          { href: `${base}/settings`, label: "Settings", icon: "gear" },
-        ]} />
-      )}
+      <ContextHead title={brand.name} kind={brand.marketplace}
+        tabs={isTeamRole(me.role) ? [
+          { href: base, label: "Overview", exact: true },
+          { href: `${base}/products`, label: "Products" },
+          { href: `${base}/creators`, label: "Creators" },
+          { href: `${base}/settings`, label: "Settings" },
+        ] : undefined} />
       {children}
     </>
   );

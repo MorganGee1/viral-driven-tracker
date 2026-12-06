@@ -5,7 +5,7 @@ import { addProduct } from "@/lib/actions";
 import { Delta } from "@/components/app/Delta";
 import { Flash } from "@/components/app/Flash";
 import { Page, SectionHead } from "@/components/app/Page";
-import { ZERO, addDays, anchorPeriod, currencyFor, initials, isTeamRole, money, num, resolvePeriod } from "@/lib/util";
+import { ZERO, addDays, anchorPeriod, currencyFor, isTeamRole, money, num, resolvePeriod } from "@/lib/util";
 
 type SP = { ok?: string; error?: string; new?: string };
 
@@ -70,7 +70,6 @@ export default async function BrandProducts({ params, searchParams }: { params: 
               return (
                 <li key={p.id}>
                   <Link href={`/app/products/${p.id}`} className={`flex items-center gap-4 px-4 py-4 transition-colors hover:bg-panel-2 sm:px-5 ${p.status === "archived" ? "opacity-55" : ""}`}>
-                    <span className="tile h-11 w-11">{initials(p.name)}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
                         <span className="truncate text-base font-medium">{p.name}</span>
