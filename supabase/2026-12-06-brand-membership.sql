@@ -193,6 +193,8 @@ revoke execute on function
   public.is_brand_member(uuid), public.my_catalog(), public.join_product(uuid), public.memberships_join_brand(),
   public.invite_preview(text), public.redeem_invite(text)
   from public, anon;
+-- Trigger functions are run by the database itself. Nobody needs to call them directly.
+revoke execute on function public.memberships_join_brand() from authenticated;
 grant execute on function public.is_brand_member(uuid), public.my_catalog(), public.join_product(uuid), public.redeem_invite(text)
   to authenticated, service_role;
 grant execute on function public.invite_preview(text) to anon, authenticated, service_role;

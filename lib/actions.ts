@@ -212,7 +212,7 @@ export async function createInvite(fd: FormData) {
     expires_at: days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null,
     max_uses: max > 0 ? Math.floor(max) : null,
   });
-  if (error) fail(back, "Could not create the invite link.");
+  if (error) fail(back, role === "creator" ? "Could not create the invite link. If this keeps happening, run supabase/2026-12-06-brand-membership.sql in Supabase." : "Could not create the invite link.");
   revalidatePath(back.split("?")[0]);
   redirect(withParam(back, "ok", "Invite link created. Copy it and send it."));
 }

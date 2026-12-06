@@ -28,6 +28,8 @@ Stack: Next.js 15, Supabase (Postgres + Discord sign-in), Tailwind 4, Vercel.
 
 Home is a dashboard for everyone. Nobody is dropped straight into a product: a creator sees their sales and their brands, and a new creator sees two steps (pick a product, get your links).
 
+**Upgrading a database made before 6 December 2026:** run `supabase/2026-12-06-brand-membership.sql` once (Supabase > SQL Editor > paste > Run), or all of `supabase/schema.sql` again. The site runs on a database that has not had it yet: creators keep the products they already joined, old invite links keep working and the team sees the same numbers. Only brand invite links and picking more products wait for it, and the brand's Creators tab says so. It adds tables and rules and changes nothing that is already there, so the order (deploy first or SQL first) does not matter.
+
 A product added to a brand is open to every creator already in that brand. Invite links made before brands had their own link (one per product) still work: they let the creator into the brand and add that one product for them.
 
 Links are never deleted, only archived, so an old link in a bio keeps counting and past sales stay in the reports.

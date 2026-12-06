@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getAllMemberships, getBrand, getBrandMembers, getInvites, getLinkTotals, getLinks, getMe, getNav, getProfilesByIds } from "@/lib/data";
+import { brandsReady, getAllMemberships, getBrand, getBrandMembers, getInvites, getLinkTotals, getLinks, getMe, getNav, getProfilesByIds } from "@/lib/data";
 import { getOrigin } from "@/lib/origin";
 import { AutoForm } from "@/components/app/AutoForm";
 import { SplitBar } from "@/components/app/Charts";
@@ -29,7 +29,8 @@ export default async function BrandCreators({ params, searchParams }: { params: 
   const products = (await getNav()).products.filter((p) => p.brand_id === id);
   const productName = new Map(products.map((p) => [p.id, p.name]));
   const chosen = sp.product && productName.has(sp.product) ? sp.product : null;
-  const [allLinks, totals, allTime, members, memberships, invites, origin] = await Promise.all([
+  const [ready, allLinks, totals, allTime, members, memberships, invites, origin] = await Promise.all([
+    brandsReady(),
     getLinks({ brand: id }),
     getLinkTotals({ brand: id, from: period.from, to: period.to }),
     period.key === "all" ? Promise.resolve(null) : getLinkTotals({ brand: id, from: null, to: null }),
@@ -86,14 +87,18 @@ export default async function BrandCreators({ params, searchParams }: { params: 
       <Flash ok={sp.ok} error={sp.error} />
       <SectionHead title="Creators" note={`Everyone in ${brand.name}, across ${num(products.filter((p) => p.status === "active").length)} live products. Each creator's products are added up.`} />
 
-      <details className="card p-5" open={brandInvites.length === 0 || !!sp.ok || sp.invite === "1"}>
+      <details className="card p-5" open={(ready && brandInvites.length === 0) || !!sp.ok || sp.invite === "1"}>
         <summary className="flex cursor-pointer select-none flex-wrap items-center gap-x-4 gap-y-2">
           <span className="btn-primary">Invite creators</span>
           <span className="text-sm text-ink-3">
             {activeInvites === 0 ? "No active invite link." : `${num(activeInvites)} active invite ${activeInvites === 1 ? "link" : "links"}.`} Whoever opens one signs in with Discord, joins {brand.name} and picks the products they want.
           </span>
         </summary>
-        <div className="mt-4"><InvitePanel invites={brandInvites} origin={origin} back={back} role="creator" brandId={id} /></div>
+        {ready
+          ? <div className="mt-4"><InvitePanel invites={brandInvites} origin={origin} back={back} role="creator" brandId={id} /></div>
+          : <p className="mt-4 rounded-xl border border-amber/40 bg-amber/10 p-4 text-sm text-amber">
+              One step before brand invite links can be made: run <span className="font-mono text-xs">supabase/2026-12-06-brand-membership.sql</span> in Supabase (SQL Editor, paste, Run). Until then the older one-product links below keep working exactly as before.
+            </p>}
         {oldInvites.length > 0 && (
           <div className="mt-5 border-t border-line pt-4">
             <h3 className="text-sm font-medium">Older links, made for one product</h3>

@@ -129,17 +129,49 @@ export async function getAllMemberships() {
 /** Invite links. A brand's own links (brand), the older one-product links (product), or the team's. */
 export async function getInvites(filter: { product?: string; brand?: string; role: "creator" | "team" }) {
   const supabase = await createClient();
-  let q = supabase.from("invites").select("id, code, name, role, product_id, brand_id, active, expires_at, max_uses, uses, created_at").eq("role", filter.role);
-  if (filter.product) q = q.eq("product_id", filter.product);
-  if (filter.brand) q = q.eq("brand_id", filter.brand);
-  const { data, error } = await q.order("created_at", { ascending: false });
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Invite[];
+  const run = (cols: string) => {
+    let q = supabase.from("invites").select(cols).eq("role", filter.role);
+    if (filter.product) q = q.eq("product_id", filter.product);
+    if (filter.brand) q = q.eq("brand_id", filter.brand);
+    return q.order("created_at", { ascending: false });
+  };
+  const cols = "id, code, name, role, product_id, active, expires_at, max_uses, uses, created_at";
+  const { data, error } = await run(`${cols}, brand_id`);
+  if (!error) return (data ?? []) as unknown as Invite[];
+  // A database that has not had the brand update run yet has no brand links: show the older ones.
+  if (filter.brand) return [];
+  const old = await run(cols);
+  if (old.error) throw new Error(old.error.message);
+  return ((old.data ?? []) as unknown as Omit<Invite, "brand_id">[]).map((i) => ({ ...i, brand_id: null }));
 }
+
+/**
+ * Has supabase/schema.sql been run since brands got their own invite links (6 Dec 2026)?
+ * Until it has, everything still works the way it did: creators keep the products they already joined and
+ * the team sees the same numbers. Only the new parts (brand invite links, picking more products) wait for it.
+ */
+export const brandsReady = cache(async (): Promise<boolean> => {
+  const supabase = await createClient();
+  const { error } = await supabase.from("brand_memberships").select("brand_id").limit(1);
+  return !error;
+});
 
 /** Everyone let into a brand through an invite link. Team only sees more than their own row. */
 export async function getBrandMembers(brandId?: string) {
   const supabase = await createClient();
+  if (!(await brandsReady())) {
+    // Before the brand update: whoever joined one of a brand's products counts as in that brand.
+    const [{ products }, rows] = await Promise.all([getNav(), fetchAll<{ creator_id: string; product_id: string; joined_at: string }>((a, b) =>
+      supabase.from("memberships").select("creator_id, product_id, joined_at").order("joined_at").order("creator_id").range(a, b))]);
+    const brandOf = new Map(products.map((p) => [p.id, p.brand_id]));
+    const seen = new Map<string, { brand_id: string; creator_id: string; joined_at: string }>();
+    for (const r of rows) {
+      const brand_id = brandOf.get(r.product_id);
+      if (!brand_id || (brandId && brand_id !== brandId)) continue;
+      if (!seen.has(`${brand_id}|${r.creator_id}`)) seen.set(`${brand_id}|${r.creator_id}`, { brand_id, creator_id: r.creator_id, joined_at: r.joined_at });
+    }
+    return [...seen.values()];
+  }
   return fetchAll<{ brand_id: string; creator_id: string; joined_at: string }>((a, b) => {
     let q = supabase.from("brand_memberships").select("brand_id, creator_id, joined_at");
     if (brandId) q = q.eq("brand_id", brandId);
@@ -155,8 +187,11 @@ export type CatalogItem = { product_id: string; brand_id: string; name: string; 
 export const getCatalog = cache(async (): Promise<CatalogItem[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_catalog");
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as CatalogItem[]).sort((a, b) => a.name.localeCompare(b.name));
+  // Before the brand update there is nothing more to pick: the catalog is the products they already have.
+  const items: CatalogItem[] = error
+    ? (await getNav()).products.filter((p) => p.status === "active").map((p) => ({ product_id: p.id, brand_id: p.brand_id, name: p.name, joined: true }))
+    : ((data ?? []) as CatalogItem[]);
+  return items.sort((a, b) => a.name.localeCompare(b.name));
 });
 
 // ---------- numbers ----------
