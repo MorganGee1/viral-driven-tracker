@@ -137,9 +137,10 @@ export function SalesChart({ points, max, ticks, tone, form, best, jump, compare
               <div className={`pointer-events-none absolute inset-y-0 w-px ${bars ? "bg-line-2" : "bg-ink-3"}`} style={{ left: `${hx}%` }} />
               {!bars && p.before !== null && <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink-3 bg-panel" style={{ left: `${hx}%`, top: `${y(p.before)}%` }} />}
               {!bars && <span className={`pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-[3px] ring-panel ${DOT[tone]}`} style={{ left: `${hx}%`, top: `${y(p.value)}%` }} />}
+              {/* beside the day on a wide screen; on a phone it takes the corner away from the day, so it never runs off the edge */}
               <div
-                className={`pointer-events-none absolute top-0 z-20 w-max max-w-[min(18rem,80vw)] rounded-xl border border-line-2 bg-bg px-3.5 py-3 shadow-lg shadow-black/50 ${hx > 55 ? "-translate-x-full" : ""}`}
-                style={{ left: `calc(${hx}% + ${hx > 55 ? -14 : 14}px)` }}
+                className={`pointer-events-none absolute top-0 z-20 w-max max-w-[min(18rem,100%)] rounded-xl border border-line-2 bg-bg px-3.5 py-3 shadow-lg shadow-black/50 sm:left-[var(--at)] ${hx > 50 ? "max-sm:left-0" : "max-sm:right-0"} ${hx > 55 ? "sm:-translate-x-full" : ""}`}
+                style={{ "--at": `calc(${hx}% + ${hx > 55 ? -14 : 14}px)` } as React.CSSProperties}
               >
                 <div className="text-xs text-ink-3">{p.long}</div>
                 <div className="num mt-1 text-2xl font-medium leading-7">{p.text}</div>
