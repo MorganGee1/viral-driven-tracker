@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { changeVoice, elevenConfigured, voiceFailure, voiceUsdPerMin } from "@/lib/generate/eleven";
 import { aacFromMp4 } from "@/lib/generate/mp4audio";
+import { VOICE_MODEL } from "@/lib/generate/models";
 import { freshFileUrl } from "@/lib/generate/revana";
 import type { VoiceTrack } from "@/lib/generate/types";
 
@@ -8,7 +9,7 @@ import type { VoiceTrack } from "@/lib/generate/types";
 //
 // What happens: the clip's sound is taken out, sent through the ElevenLabs voice changer, and the result
 // (an MP3 in the new voice, same words, same timing) is kept next to the clip for the creator to download
-// and lay under the video. A voice change is written down in gen_jobs like a clip (mode "voice", pointing
+// and lay under the video. A voice change is written down in gen_jobs like a clip (model "eleven-voice", pointing
 // at the clip it came from), so it sits under the same caps and shows on the spend page.
 
 /** Needs the ElevenLabs key and the server's own database key (only the server writes what was made and its cost). */
@@ -34,7 +35,7 @@ export async function voicesFor(db: SupabaseClient, clipIds: string[]): Promise<
   if (!clipIds.length) return out;
   const { data, error } = await db.from("gen_jobs")
     .select("id, source_job_id, settings, status, est_usd, cost_usd, out_path, error, created_at, started_at")
-    .eq("mode", "voice").in("source_job_id", clipIds).is("hidden_at", null).order("created_at", { ascending: true }).limit(400);
+    .eq("model", VOICE_MODEL).in("source_job_id", clipIds).is("hidden_at", null).order("created_at", { ascending: true }).limit(400);
   if (error || !data?.length) return out;
   const rows = data as unknown as VoiceRow[];
   const paths = rows.map((r) => r.out_path).filter((p): p is string => !!p);
@@ -65,7 +66,7 @@ export async function closeDeadVoices(admin: SupabaseClient, ownerId: string): P
   const now = new Date().toISOString();
   await admin.from("gen_jobs")
     .update({ status: "failed", cost_usd: 0, finished_at: now, checked_at: now, error: "The voice change did not finish. Try again. If ElevenLabs shows a charge for it, tell your manager." })
-    .eq("owner_id", ownerId).eq("mode", "voice").in("status", ["queued", "running"]).lt("created_at", new Date(Date.now() - 180000).toISOString());
+    .eq("owner_id", ownerId).eq("model", VOICE_MODEL).in("status", ["queued", "running"]).lt("created_at", new Date(Date.now() - 180000).toISOString());
 }
 
 class Plain extends Error {}

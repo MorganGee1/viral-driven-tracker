@@ -98,7 +98,7 @@ create table if not exists public.gen_jobs (
   provider text not null default 'kie',      -- who rendered it: kie or revana
   provider_model text not null,              -- the provider's name for it
   provider_task_id text unique,
-  mode text not null check (mode in ('text', 'reference', 'frames', 'voice')),   -- 'voice': a voice change made from a clip (supabase/2026-12-07-voice.sql)
+  mode text not null check (mode in ('text', 'reference', 'frames')),
   prompt text not null,
   settings jsonb not null default '{}'::jsonb,  -- duration, resolution, aspect, audio
   refs jsonb not null default '[]'::jsonb,      -- [{ id, path, thumb, role }] in the order the prompt names them
@@ -331,9 +331,9 @@ returns table (owner_id uuid, clips bigint, failed bigint, seconds bigint, usd n
 language sql stable set search_path = public as $$
   select j.owner_id,
          -- a voice change is money spent, but it is not a clip and its seconds are not video
-         count(*) filter (where j.status <> 'failed' and j.mode <> 'voice'),
-         count(*) filter (where j.status = 'failed' and j.mode <> 'voice'),
-         coalesce(sum(j.seconds) filter (where j.status <> 'failed' and j.mode <> 'voice'), 0),
+         count(*) filter (where j.status <> 'failed' and j.model <> 'eleven-voice'),
+         count(*) filter (where j.status = 'failed' and j.model <> 'eleven-voice'),
+         coalesce(sum(j.seconds) filter (where j.status <> 'failed' and j.model <> 'eleven-voice'), 0),
          coalesce(sum(public.gen_counted(j.status, j.cost_usd, j.est_usd)), 0),
          max(j.created_at)
   from public.gen_jobs j

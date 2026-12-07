@@ -259,7 +259,7 @@ The same character can sound different from one clip to the next. The fix the te
 
 Switching it on:
 
-1. Supabase > SQL Editor > paste all of `supabase/2026-12-07-voice.sql` > Run. Safe to run again. It adds two columns, a private storage bucket (`gen-audio`) and lets a voice change be written down.
+1. Supabase > SQL Editor > paste all of `supabase/2026-12-07-voice.sql` > Run. Safe to run again. It only adds: two columns, an index and a private storage bucket (`gen-audio`). It drops and deletes nothing.
 2. Vercel > Settings > Environment Variables > add `ELEVENLABS_API_KEY`, then redeploy. Until both are done the button does not show.
 3. Optional: `ELEVENLABS_USD_PER_MIN`, what a minute of voice changer costs on the team's plan (it is billed at 1,000 ElevenLabs credits a minute). Left out, $0.12 a minute is used.
 

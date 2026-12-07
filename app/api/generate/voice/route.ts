@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     .select("id, model, provider, provider_task_id, mode, prompt, settings, seconds, status, result_urls, finished_at")
     .eq("id", clipId).eq("owner_id", ctx.me.id).maybeSingle();
   const clip = found as Source | null;
-  if (!clip || clip.mode === "voice") return bad(404, "That clip is not one of yours.");
+  if (!clip || clip.model === VOICE_MODEL) return bad(404, "That clip is not one of yours.");
   if (clip.status !== "done") return bad(400, "Wait for the clip to finish first.");
   if (clip.settings?.audio === false) return bad(400, "This clip was made without sound, so there is no voice to change.");
   const hasFile = clip.provider === "revana" ? !!clip.provider_task_id : !!clip.result_urls?.[0];
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
 
   const est = estimateVoiceUsd(clip.seconds, voiceUsdPerMin());
   const { data, error } = await admin.rpc("gen_reserve", {
-    p_user: ctx.me.id, p_batch: null, p_model: VOICE_MODEL, p_provider_model: "elevenlabs/voice-changer", p_mode: "voice",
+    p_user: ctx.me.id, p_batch: null, p_model: VOICE_MODEL, p_provider_model: "elevenlabs/voice-changer", p_mode: "text",
     p_prompt: clip.prompt, p_settings: { voice_id: voiceId, voice_name: voiceName, source_model: clip.model }, p_refs: [],
     p_seconds: clip.seconds, p_est: est,
   });

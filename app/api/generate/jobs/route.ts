@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { JOB_COLS, canSettle, getGenContext, listJobs, settleStale, viewsFor, type JobRow } from "@/lib/generate/server";
+import { VOICE_MODEL } from "@/lib/generate/models";
 import { closeDeadVoices } from "@/lib/generate/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     if (older) return { rows: page, full: page.length >= PAGE };
     // always include clips still rendering, even ones that have slid off the first page
     const { data } = await supabase.from("gen_jobs").select(JOB_COLS)
-      .eq("owner_id", ctx.me.id).is("hidden_at", null).neq("mode", "voice").in("status", ["queued", "running"]).limit(40);
+      .eq("owner_id", ctx.me.id).is("hidden_at", null).neq("model", VOICE_MODEL).in("status", ["queued", "running"]).limit(40);
     const open = (data ?? []) as unknown as JobRow[];
     const seen = new Set(page.map((j) => j.id));
     return { rows: [...page, ...open.filter((j) => !seen.has(j.id))], full: page.length >= PAGE };

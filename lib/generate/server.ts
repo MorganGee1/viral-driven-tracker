@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cache } from "react";
 import { getMe, type Profile } from "@/lib/data";
 import { renderFailure } from "@/lib/generate/kie";
-import { PROVIDERS, isProvider, type Provider } from "@/lib/generate/models";
+import { PROVIDERS, VOICE_MODEL, isProvider, type Provider } from "@/lib/generate/models";
 import { activeProvider, checkAt, notFound, providerConfigured } from "@/lib/generate/provider";
 import type { Budget, JobRow, JobView, RefView } from "@/lib/generate/types";
 import { createClient } from "@/lib/supabase/server";
@@ -158,7 +158,7 @@ export async function listRefs(supabase: SupabaseClient, ownerId: string): Promi
 
 export async function listJobs(supabase: SupabaseClient, ownerId: string, opts: { before?: string | null; limit?: number } = {}): Promise<JobRow[]> {
   // voice changes are shown on the clip they came from, never as clips of their own
-  let q = supabase.from("gen_jobs").select(JOB_COLS).eq("owner_id", ownerId).is("hidden_at", null).neq("mode", "voice");
+  let q = supabase.from("gen_jobs").select(JOB_COLS).eq("owner_id", ownerId).is("hidden_at", null).neq("model", VOICE_MODEL);
   if (opts.before) q = q.lt("created_at", opts.before);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(opts.limit ?? 24);
   if (error) return [];
