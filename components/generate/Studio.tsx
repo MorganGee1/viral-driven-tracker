@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { JobCard } from "@/components/generate/JobCard";
 import { PromptBox, type PromptHandle } from "@/components/generate/PromptBox";
 import { RefPicker } from "@/components/generate/RefPicker";
+import { VoicePicker } from "@/components/generate/VoicePicker";
 import { addToLibrary, archiveFromLibrary } from "@/lib/generate/image";
 import {
   MAX_BATCH, MODELS, clampDuration, estimateUsd, getModel, imageMentions, promptSpec, ratePerSec, rateRange, refProblem, usd, usdRate,
   type Aspect, type ModelKey, type Provider, type Resolution, type Settings,
 } from "@/lib/generate/models";
-import type { Budget, JobView, RefView } from "@/lib/generate/types";
+import type { Budget, JobView, RefView, VoiceOption, VoiceTrack } from "@/lib/generate/types";
 import { createClient } from "@/lib/supabase/client";
 
 type Tab = "refs" | "frames";
@@ -18,6 +19,7 @@ type Draft = {
   refs: string[]; first: string | null; last: string | null;
 };
 const DRAFT_KEY = "vd-generate-draft-v1";
+const VOICE_KEY = "vd-generate-voice-v1";
 
 function readBudget(raw: unknown): Budget | null {
   const b = raw as Record<string, unknown> | null;
@@ -40,8 +42,10 @@ function ShapeGlyph({ aspect }: { aspect: Aspect }) {
  * `ready` is false until the provider key is on the site. `userId` is who is signed in (pictures are filed under it).
  * `provider` is who renders the clips right now: the prices on screen are that provider's.
  */
-export function Studio({ userId, ready, provider, initialJobs, initialMore, initialBudget, startedAt }: {
+export function Studio({ userId, ready, provider, voice, initialJobs, initialMore, initialBudget, startedAt }: {
   userId: string; ready: boolean; provider: Provider; initialJobs: JobView[]; initialMore: boolean; initialBudget: Budget;
+  /** Changing a finished clip's voice: whether it is switched on, and what a minute of sound costs. */
+  voice: { on: boolean; usdPerMin: number };
   /** The server's clock when it built the page, so timers start from the same number on both sides. */
   startedAt: number;
 }) {
@@ -76,9 +80,18 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
   const [notice, setNotice] = useState<{ bad: boolean; text: string } | null>(null);
   const [now, setNow] = useState(startedAt);
 
+  // ---- changing a clip's voice ----
+  const [voiceFor, setVoiceFor] = useState<JobView | null>(null);
+  const [voiceList, setVoiceList] = useState<VoiceOption[] | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [lastVoice, setLastVoice] = useState<string | null>(null);
+  useEffect(() => { try { setLastVoice(window.localStorage.getItem(VOICE_KEY)); } catch { /* storage blocked: fine */ } }, []);
+
   const spec = getModel(model) ?? MODELS[0];
   const mode = tab === "frames" ? "frames" : refs.length ? "reference" : "text";
-  const anyOpen = jobs.some((j) => j.status === "queued" || j.status === "running");
+  const open = (s: string) => s === "queued" || s === "running";
+  const anyOpen = jobs.some((j) => open(j.status) || j.voices.some((v) => open(v.status)));
 
   // ---- load the library, then put back whatever was on screen last time ----
   useEffect(() => {
@@ -136,7 +149,10 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
         // or the browser would download every thumbnail again every few seconds.
         const fresh = data.jobs.map((j) => {
           const before = had.get(j.id);
-          return before && before.refs.length === j.refs.length && before.refs.every((r) => r.url) ? { ...j, refs: before.refs } : j;
+          if (!before) return j;
+          // the same goes for a new voice's audio: a new address would restart it under the creator's finger
+          const voices = j.voices.map((v) => { const was = before.voices.find((o) => o.id === v.id); return was?.url && v.url ? { ...v, url: was.url } : v; });
+          return before.refs.length === j.refs.length && before.refs.every((r) => r.url) ? { ...j, voices, refs: before.refs } : { ...j, voices };
         });
         const ids = new Set(fresh.map((j) => j.id));
         return [...fresh, ...old.filter((j) => !ids.has(j.id))].sort((a, b2) => Date.parse(b2.created_at) - Date.parse(a.created_at));
@@ -320,6 +336,50 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
       setNotice({ bad: true, text: "Could not reach the generator. Check your connection and try again." });
     } finally {
       setSending(false);
+    }
+  }
+
+  // ---- changing a clip's voice ----
+  async function openVoice(job: JobView) {
+    setVoiceFor(job);
+    setVoiceError(null);
+    if (voiceList) return;
+    try {
+      const res = await fetch("/api/generate/voices", { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { voices?: VoiceOption[]; error?: string };
+      if (res.ok && data.voices) setVoiceList(data.voices);
+      else setVoiceError(data.error ?? "Could not load the voices. Close this and try again.");
+    } catch {
+      setVoiceError("Could not reach the generator. Check your connection and try again.");
+    }
+  }
+
+  async function changeVoice(v: VoiceOption) {
+    const job = voiceFor;
+    if (!job || voiceBusy) return;
+    setVoiceBusy(true);
+    setVoiceError(null);
+    try {
+      const res = await fetch("/api/generate/voice", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: job.id, voiceId: v.id }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { track?: VoiceTrack; budget?: unknown; error?: string };
+      if (!res.ok || !data.track) {
+        setVoiceError(data.error ?? "That did not send. Try again.");
+      } else {
+        const track = data.track;
+        const b = readBudget(data.budget);
+        if (b) setBudget(b);
+        setJobs((old) => old.map((j) => (j.id === job.id ? { ...j, voices: [...j.voices.filter((t) => t.id !== track.id), track] } : j)));
+        setNow(Date.now());
+        setLastVoice(v.id);
+        try { window.localStorage.setItem(VOICE_KEY, v.id); } catch { /* storage blocked: fine */ }
+        setVoiceFor(null);
+      }
+    } catch {
+      setVoiceError("Could not reach the generator. Check your connection and try again.");
+    } finally {
+      setVoiceBusy(false);
     }
   }
 
@@ -583,7 +643,7 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
         <div className="mb-4 flex flex-wrap items-baseline gap-3">
           <h1 className="text-xl font-medium">Your clips</h1>
           <span className="font-mono text-xs text-ink-3">
-            {anyOpen ? `${jobs.filter((j) => j.status === "queued" || j.status === "running").length} rendering` : "Newest first"}
+            {!anyOpen ? "Newest first" : jobs.some((j) => open(j.status)) ? `${jobs.filter((j) => open(j.status)).length} rendering` : "Changing a voice"}
           </span>
           <span className="num ml-auto font-mono text-xs text-ink-3">{usd(budget.used)} spent this month</span>
         </div>
@@ -596,7 +656,7 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
           </div>
         ) : (
           <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {jobs.map((j) => <JobCard key={j.id} job={j} now={now} onReuse={reuse} onHide={hide} />)}
+            {jobs.map((j) => <JobCard key={j.id} job={j} now={now} onReuse={reuse} onHide={hide} onVoice={voice.on ? openVoice : undefined} />)}
           </div>
         )}
         {more && jobs.length > 0 && (
@@ -605,6 +665,11 @@ export function Studio({ userId, ready, provider, initialJobs, initialMore, init
           </div>
         )}
       </section>
+
+      {voiceFor && (
+        <VoicePicker job={voiceFor} voices={voiceList} error={voiceError} busy={voiceBusy} rate={voice.usdPerMin} left={budget.left}
+          lastId={lastVoice} onPick={changeVoice} onClose={() => setVoiceFor(null)} />
+      )}
 
       {picker && (
         <RefPicker

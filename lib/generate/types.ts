@@ -22,7 +22,17 @@ export type JobView = {
   refs: { id: string; role: JobRef["role"]; url: string | null }[];
   status: JobRow["status"]; usd: number; final: boolean; url: string | null; error: string | null;
   created_at: string; started_at: string | null; finished_at: string | null;
+  /** The clip's sound in other voices, oldest first. */
+  voices: VoiceTrack[];
 };
+
+/** A clip's sound in another voice, made by the voice changer. Shown on the clip it was made from. */
+export type VoiceTrack = {
+  id: string; voice: string; status: JobRow["status"]; url: string | null; usd: number; error: string | null;
+  created_at: string; started_at: string | null;
+};
+/** A voice the voice changer can use, as the picker shows it. `own` marks voices the team made or cloned. */
+export type VoiceOption = { id: string; name: string; tags: string[]; preview: string | null; own: boolean };
 
 /** A picture in a creator's library, with an address the screen can show. */
 export type RefView = { id: string; name: string; width: number; height: number; url: string | null };

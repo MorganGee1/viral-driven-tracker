@@ -6,6 +6,7 @@ import { PROVIDERS, isProvider, type Provider } from "@/lib/generate/models";
 import { activeProvider, checkAt, notFound, providerConfigured } from "@/lib/generate/provider";
 import type { Budget, JobRow, JobView, RefView } from "@/lib/generate/types";
 import { createClient } from "@/lib/supabase/server";
+import { voicesFor } from "@/lib/generate/voice";
 import { isTeamRole } from "@/lib/util";
 
 // Server-side pieces the generator's pages and routes share. Nothing in here runs in the browser.
@@ -42,6 +43,7 @@ export function toView(j: JobRow, thumbs: Map<string, string>): JobView {
     url: j.status === "done" ? file : null,
     error: j.error,
     created_at: j.created_at, started_at: j.started_at, finished_at: j.finished_at,
+    voices: [],
   };
 }
 
@@ -57,8 +59,11 @@ export async function signPaths(db: SupabaseClient, paths: (string | null | unde
 }
 
 export async function viewsFor(db: SupabaseClient, rows: JobRow[]): Promise<JobView[]> {
-  const thumbs = await signPaths(db, rows.flatMap((j) => (j.refs ?? []).map((r) => r.thumb ?? r.path)));
-  return rows.map((j) => toView(j, thumbs));
+  const [thumbs, voices] = await Promise.all([
+    signPaths(db, rows.flatMap((j) => (j.refs ?? []).map((r) => r.thumb ?? r.path))),
+    voicesFor(db, rows.filter((j) => j.status === "done").map((j) => j.id)),
+  ]);
+  return rows.map((j) => ({ ...toView(j, thumbs), voices: voices.get(j.id) ?? [] }));
 }
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -152,7 +157,8 @@ export async function listRefs(supabase: SupabaseClient, ownerId: string): Promi
 }
 
 export async function listJobs(supabase: SupabaseClient, ownerId: string, opts: { before?: string | null; limit?: number } = {}): Promise<JobRow[]> {
-  let q = supabase.from("gen_jobs").select(JOB_COLS).eq("owner_id", ownerId).is("hidden_at", null);
+  // voice changes are shown on the clip they came from, never as clips of their own
+  let q = supabase.from("gen_jobs").select(JOB_COLS).eq("owner_id", ownerId).is("hidden_at", null).neq("mode", "voice");
   if (opts.before) q = q.lt("created_at", opts.before);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(opts.limit ?? 24);
   if (error) return [];

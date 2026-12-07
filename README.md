@@ -253,6 +253,22 @@ Until the key is set the generator opens, creators can upload pictures and write
 
 `generate.viraldrivenmedia.com` is a short way in: once that domain is added to the Vercel project it sends people to `/generate` on the main address (sign-in lives on one address, so the generator does too).
 
+### Changing a clip's voice (ElevenLabs voice changer)
+
+The same character can sound different from one clip to the next. The fix the team already used by hand is built in: a finished clip has a "Change voice" button. The creator picks a voice from the team's ElevenLabs account (the team's own voices first, the one used last time already picked), and a few seconds later the clip's card shows the same performance in that voice as an MP3, with a player and an "Audio" button to download it. The words and the timing are unchanged, so it sits under the video with the lips still matching. The clip and its audio download under the same name (`seedance-2-5-1a2b3c4d.mp4`, `seedance-2-5-1a2b3c4d-sarah.mp3`).
+
+Switching it on:
+
+1. Supabase > SQL Editor > paste all of `supabase/2026-12-07-voice.sql` > Run. Safe to run again. It adds two columns, a private storage bucket (`gen-audio`) and lets a voice change be written down.
+2. Vercel > Settings > Environment Variables > add `ELEVENLABS_API_KEY`, then redeploy. Until both are done the button does not show.
+3. Optional: `ELEVENLABS_USD_PER_MIN`, what a minute of voice changer costs on the team's plan (it is billed at 1,000 ElevenLabs credits a minute). Left out, $0.12 a minute is used.
+
+The money: a voice change is booked like a clip, through the same gate, so it sits under the creator's cap and the team ceiling and is refused before anything is sent if it would go over. On the spend page it adds to what a person has spent but is not counted as a clip. What is recorded is the credits ElevenLabs says it took, in dollars at the rate above. A voice change that fails costs nothing.
+
+How it travels: `app/api/generate/voice` checks the clip is theirs and finished with sound, checks the voice is on the account, books it, answers straight away and then does the work (`lib/generate/voice.ts`): it downloads the clip, takes the sound out (`lib/generate/mp4audio.ts`, plain code, no outside program, the sound is copied not re-encoded), sends it through the voice changer (`lib/generate/eleven.ts`, the only file that talks to ElevenLabs) and keeps the MP3 in `gen-audio` under the creator's folder. If the sound cannot be taken out (not AAC, or an unusual file layout) the whole clip is sent instead. The creator's screen picks the result up within a few seconds.
+
+One voice per clip: the voice changer turns everything spoken in the clip into the chosen voice. A clip with two people talking needs its two halves done separately in an editor.
+
 ### How a clip travels
 
 1. `app/api/generate/submit` checks who is asking, checks the request against the model's limits, checks the pictures are theirs, books the clip (`gen_reserve`), then sends it to kie.ai.
@@ -267,6 +283,7 @@ Until the key is set the generator opens, creators can upload pictures and write
 - Prices, limits, prompt reading and the request built for each model and mode were checked by script against kie.ai's published examples.
 - **No clip has been sent to kie.ai from this code**, because there was no key when it was written. The request shapes for Seedance 2.5 and Wan 3.0 come from kie.ai's API docs. MAGI-2's doc pages would not load that day, so its fields come from kie.ai's model page and a third-party write-up: treat MAGI-2 as unproven until one clip has run. Expect a short fix-up the first time each model meets the real thing.
 - **No clip has been sent to Revana from this code** either, for the same reason. Its request shapes for Seedance 2.5 and Wan 3.0 come field by field from Revana's own spec (revana.si/openapi.json and /data/models.json, 7 Dec 2026). MAGI-2's entry would not load, so it is sent with the field names the spec gives every video model: unproven until one clip has run. The prices, the request built for each model and mode, how Revana's answers and refusals are read, and moving over when one provider runs out of money were checked by script with the network replaced by a stand-in.
+- **No sound has been sent to ElevenLabs from this code.** The key was added to the live site only, where it cannot be read back. The request follows ElevenLabs' API reference (7 Dec 2026). Checked by script with the network replaced by a stand-in: the voice list, the request, refusals, a whole voice change for a Kie clip and a Revana clip, and each way it can fail. Taking the sound out of a clip was checked against real video files: it comes out byte for byte the same as ffmpeg's own copy. The database script was run twice on a local Postgres.
 - Reference videos and reference audio are not offered yet (pictures only). kie.ai bills reference video seconds on top, so that needs its own pricing before it is switched on.
 
 ## Security

@@ -53,7 +53,7 @@ export async function loadTeam(supabase: SupabaseClient, sp: { period?: string; 
     period.key === "month" ? Promise.resolve(null) : supabase.rpc("gen_spend", { p_from: teamPeriod("month").from, p_to: null }),
     supabase.rpc("gen_spend_by_model", { p_from: period.from, p_to: period.to }),
     supabase.from("gen_invites").select("id, code, name, cap_usd, active, expires_at, max_uses, uses").order("created_at", { ascending: false }),
-    supabase.from("gen_jobs").select(JOB_COLS).order("created_at", { ascending: false }).limit(8),
+    supabase.from("gen_jobs").select(JOB_COLS).neq("mode", "voice").order("created_at", { ascending: false }).limit(8),
     kieConfigured() ? getCredits().catch(() => null) : Promise.resolve(null),
     providerConfigured("revana") ? getRevanaBalance().catch(() => null) : Promise.resolve(null),
     activeProvider(),

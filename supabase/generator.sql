@@ -98,7 +98,7 @@ create table if not exists public.gen_jobs (
   provider text not null default 'kie',      -- who rendered it: kie or revana
   provider_model text not null,              -- the provider's name for it
   provider_task_id text unique,
-  mode text not null check (mode in ('text', 'reference', 'frames')),
+  mode text not null check (mode in ('text', 'reference', 'frames', 'voice')),   -- 'voice': a voice change made from a clip (supabase/2026-12-07-voice.sql)
   prompt text not null,
   settings jsonb not null default '{}'::jsonb,  -- duration, resolution, aspect, audio
   refs jsonb not null default '[]'::jsonb,      -- [{ id, path, thumb, role }] in the order the prompt names them
@@ -110,6 +110,8 @@ create table if not exists public.gen_jobs (
   result_urls jsonb not null default '[]'::jsonb,
   error text,
   hidden_at timestamptz,                     -- the creator took it off their feed (it still counts as spend)
+  source_job_id uuid references public.gen_jobs(id) on delete set null,  -- a voice change: the clip it was made from
+  out_path text,                             -- a voice change: where its audio file is kept
   checked_at timestamptz,
   created_at timestamptz not null default now(),
   started_at timestamptz,
@@ -328,9 +330,10 @@ create function public.gen_spend(p_from timestamptz default null, p_to timestamp
 returns table (owner_id uuid, clips bigint, failed bigint, seconds bigint, usd numeric, last_at timestamptz)
 language sql stable set search_path = public as $$
   select j.owner_id,
-         count(*) filter (where j.status <> 'failed'),
-         count(*) filter (where j.status = 'failed'),
-         coalesce(sum(j.seconds) filter (where j.status <> 'failed'), 0),
+         -- a voice change is money spent, but it is not a clip and its seconds are not video
+         count(*) filter (where j.status <> 'failed' and j.mode <> 'voice'),
+         count(*) filter (where j.status = 'failed' and j.mode <> 'voice'),
+         coalesce(sum(j.seconds) filter (where j.status <> 'failed' and j.mode <> 'voice'), 0),
          coalesce(sum(public.gen_counted(j.status, j.cost_usd, j.est_usd)), 0),
          max(j.created_at)
   from public.gen_jobs j

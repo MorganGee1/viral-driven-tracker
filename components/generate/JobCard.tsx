@@ -43,8 +43,10 @@ async function save(url: string, name: string) {
  * `now` is the time to count from. It is handed in (never read from the clock in here) so the page the server
  * builds and the page the browser builds are the same.
  */
-export function JobCard({ job, now, onReuse, onHide, owner }: {
-  job: JobView; now: number; onReuse?: (job: JobView) => void; onHide?: (job: JobView) => void; owner?: string;
+export function JobCard({ job, now, onReuse, onHide, onVoice, owner }: {
+  job: JobView; now: number; onReuse?: (job: JobView) => void; onHide?: (job: JobView) => void;
+  /** Opens the voice picker for this clip. Left out when changing voices is not switched on. */
+  onVoice?: (job: JobView) => void; owner?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -55,6 +57,9 @@ export function JobCard({ job, now, onReuse, onHide, owner }: {
   // Kie says how long it keeps a file. Revana does not, so its clips carry no last day.
   const keep = job.provider === "revana" ? null : keepUntil(job.finished_at, now);
   const long = job.prompt.length > 180;
+  // the clip and its new voices download under the same name, so they sit together in the editor's folder
+  const fileBase = `${modelName(job.model).replace(/\W+/g, "-").toLowerCase()}-${job.id.slice(0, 8)}`;
+  const canVoice = !!onVoice && job.status === "done" && !!job.url && !keep?.gone && job.settings?.audio !== false;
 
   async function copy() {
     try { await navigator.clipboard.writeText(job.prompt); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ }
@@ -115,13 +120,43 @@ export function JobCard({ job, now, onReuse, onHide, owner }: {
           </div>
         )}
 
+        {job.voices.length > 0 && (
+          <div className="space-y-2.5 rounded-lg border border-line p-2.5">
+            <div className="label">New voice</div>
+            {job.voices.map((v) => (
+              <div key={v.id} className="space-y-1.5">
+                <div className="flex items-baseline gap-2">
+                  <span className="min-w-0 truncate text-sm font-medium">{v.voice}</span>
+                  <span className="num ml-auto shrink-0 font-mono text-xs text-ink-2">{v.status === "failed" ? "$0.00" : usd(v.usd)}</span>
+                </div>
+                {v.status === "done" && v.url ? (
+                  <div className="flex items-center gap-2">
+                    <audio controls preload="none" src={v.url} className="h-8 min-w-0 flex-1" />
+                    <button type="button" className="btn-ghost btn-sm shrink-0"
+                      onClick={() => save(v.url as string, `${fileBase}-${v.voice.replace(/\W+/g, "-").toLowerCase()}.mp3`)}>
+                      Audio
+                    </button>
+                  </div>
+                ) : v.status === "failed" ? (
+                  <div className="text-xs leading-relaxed text-rose">{v.error ?? "The voice could not be changed. Not charged."}</div>
+                ) : v.status === "done" ? (
+                  <div className="font-mono text-xs text-ink-3">This audio file is gone. Change the voice again to remake it.</div>
+                ) : (
+                  <div className="font-mono text-xs text-ink-3">Changing the voice… {clock(now - Date.parse(v.started_at ?? v.created_at))} · usually under a minute</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2">
           {job.status === "done" && job.url && !keep?.gone && (
             <button type="button" disabled={saving} className="btn-primary btn-sm"
-              onClick={async () => { setSaving(true); await save(job.url as string, `${modelName(job.model).replace(/\W+/g, "-").toLowerCase()}-${job.id.slice(0, 8)}.mp4`); setSaving(false); }}>
+              onClick={async () => { setSaving(true); await save(job.url as string, `${fileBase}.mp4`); setSaving(false); }}>
               {saving ? "Saving…" : "Download"}
             </button>
           )}
+          {canVoice && <button type="button" onClick={() => onVoice?.(job)} className="btn-ghost btn-sm">Change voice</button>}
           {onReuse && <button type="button" onClick={() => onReuse(job)} className="btn-ghost btn-sm">Reuse</button>}
           <button type="button" onClick={copy} className="btn-ghost btn-sm">{copied ? "Copied" : "Copy prompt"}</button>
           {onHide && !waiting && <button type="button" onClick={() => onHide(job)} className="ml-auto font-mono text-xs text-ink-3 hover:text-rose">Remove</button>}

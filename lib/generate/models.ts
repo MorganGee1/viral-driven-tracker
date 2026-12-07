@@ -97,7 +97,16 @@ export const MODELS: ModelSpec[] = [
 
 export const MODEL_KEYS = MODELS.map((m) => m.key);
 export const getModel = (key: string | null | undefined): ModelSpec | undefined => MODELS.find((m) => m.key === key);
-export const modelName = (key: string) => getModel(key)?.name ?? key;
+/**
+ * Not a video model: the ElevenLabs voice changer, run on a finished clip's sound. It is booked and counted
+ * like a clip (so it sits under the same caps and shows on the spend page), under this name.
+ */
+export const VOICE_MODEL = "eleven-voice";
+/** ElevenLabs bills the voice changer by the minute of sound. This is its listed API price, used for the estimate. */
+export const VOICE_USD_PER_MIN = 0.12;
+export const estimateVoiceUsd = (seconds: number, usdPerMin: number = VOICE_USD_PER_MIN) => Math.round((seconds / 60) * usdPerMin * 10000) / 10000;
+
+export const modelName = (key: string) => (key === VOICE_MODEL ? "Voice changer" : getModel(key)?.name ?? key);
 
 export const MAX_BATCH = 4;
 /** Kie keeps a finished file for this many days. After that the link is dead. Revana does not publish a number. */
