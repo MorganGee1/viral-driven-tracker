@@ -255,12 +255,12 @@ Until the key is set the generator opens, creators can upload pictures and write
 
 ### Changing a clip's voice (ElevenLabs voice changer)
 
-The same character can sound different from one clip to the next. The fix the team already used by hand is built in: a finished clip has a "Change voice" button. The creator picks a voice from the team's ElevenLabs account (the team's own voices first, the one used last time already picked), and a few seconds later the clip's card shows the same performance in that voice as an MP3, with a player and an "Audio" button to download it. The words and the timing are unchanged, so it sits under the video with the lips still matching. The clip and its audio download under the same name (`seedance-2-5-1a2b3c4d.mp4`, `seedance-2-5-1a2b3c4d-sarah.mp3`).
+The same character can sound different from one clip to the next. The fix the team already used by hand is built in, on its own tab: **Voice** (`/generate/voice`), next to Create. Nothing about voices shows on the Create screen. The tab lists the creator's finished clips that have sound. The creator picks a voice once at the top, from the team's ElevenLabs account (the team's own voices first, the one used last time already picked), then presses "Change to …" on each clip that should have it. A few seconds later that clip's card shows the same performance in that voice as an MP3, with a player and an "Audio" button to download it. The words and the timing are unchanged, so it sits under the video with the lips still matching. The clip and its audio download under the same name (`seedance-2-5-1a2b3c4d.mp4`, `seedance-2-5-1a2b3c4d-sarah.mp3`).
 
 Switching it on:
 
 1. Supabase > SQL Editor > paste all of `supabase/2026-12-07-voice.sql` > Run. Safe to run again. It only adds: two columns, an index and a private storage bucket (`gen-audio`). It drops and deletes nothing.
-2. Vercel > Settings > Environment Variables > add `ELEVENLABS_API_KEY`, then redeploy. Until both are done the button does not show.
+2. Vercel > Settings > Environment Variables > add `ELEVENLABS_API_KEY`, then redeploy. Until the key is set the Voice tab does not show.
 3. Optional: `ELEVENLABS_USD_PER_MIN`, what a minute of voice changer costs on the team's plan (it is billed at 1,000 ElevenLabs credits a minute). Left out, $0.12 a minute is used.
 
 The money: a voice change is booked like a clip, through the same gate, so it sits under the creator's cap and the team ceiling and is refused before anything is sent if it would go over. On the spend page it adds to what a person has spent but is not counted as a clip. What is recorded is the credits ElevenLabs says it took, in dollars at the rate above. A voice change that fails costs nothing.

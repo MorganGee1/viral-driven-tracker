@@ -16,8 +16,8 @@ export function GenLogo() {
   );
 }
 
-/** `owner`: the spend and access page is the owner's only. */
-export function GenNav({ owner }: { owner: boolean }) {
+/** `owner`: the spend and access page is the owner's only. `voice`: the Voice tab shows once changing voices is switched on. */
+export function GenNav({ owner, voice }: { owner: boolean; voice: boolean }) {
   const path = usePathname();
   // `short` is what a phone shows, where the full label would wrap
   const item = (href: string, label: string, short = label) => {
@@ -32,6 +32,7 @@ export function GenNav({ owner }: { owner: boolean }) {
   return (
     <nav className="flex items-center gap-1" aria-label="Generator">
       {item("/generate", "Create")}
+      {voice && item("/generate/voice", "Voice")}
       {owner && item("/generate/team", "Spend and access", "Spend")}
     </nav>
   );

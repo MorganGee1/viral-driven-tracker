@@ -1,8 +1,6 @@
 import { redirect } from "next/navigation";
 import { Studio } from "@/components/generate/Studio";
 import { generatorReady, getGenContext, listJobs, missingKeys, viewsFor } from "@/lib/generate/server";
-import { voiceUsdPerMin } from "@/lib/generate/eleven";
-import { voiceReady } from "@/lib/generate/voice";
 import { createClient } from "@/lib/supabase/server";
 
 const PAGE = 24;
@@ -47,7 +45,7 @@ export default async function GeneratePage() {
             : <>Generating is not switched on yet. You can add your pictures and write prompts now, and send them once it is switched on.</>}
         </div>
       )}
-      <Studio userId={ctx.me.id} ready={ready} provider={ctx.provider} voice={{ on: voiceReady(), usdPerMin: voiceUsdPerMin() }} initialJobs={jobs} initialMore={rows.length >= PAGE} initialBudget={ctx.budget} startedAt={Date.now()} />
+      <Studio userId={ctx.me.id} ready={ready} provider={ctx.provider} initialJobs={jobs} initialMore={rows.length >= PAGE} initialBudget={ctx.budget} startedAt={Date.now()} />
     </>
   );
 }

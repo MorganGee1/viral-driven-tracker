@@ -3,7 +3,7 @@ import { listVoices, voiceFailure, voiceUsdPerMin } from "@/lib/generate/eleven"
 import { KEEP_DAYS, VOICE_MODEL, estimateVoiceUsd, usd } from "@/lib/generate/models";
 import { getGenContext } from "@/lib/generate/server";
 import type { VoiceTrack } from "@/lib/generate/types";
-import { runVoiceChange, voiceReady } from "@/lib/generate/voice";
+import { closeDeadVoices, runVoiceChange, voiceReady, voicesFor } from "@/lib/generate/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,6 +35,21 @@ type Source = {
   settings: { audio?: boolean } | null; seconds: number; status: string; result_urls: string[] | null; finished_at: string | null;
 };
 type Reserve = { ok: boolean; id?: string; reason?: string; left?: number; max?: number };
+
+/**
+ * Where the voice changes on these clips stand, plus what the creator has left to spend. The Voice tab asks
+ * this every few seconds while one is being made. Read as the signed-in person, so only their own come back.
+ */
+export async function GET(request: Request) {
+  const ctx = await getGenContext();
+  if (!ctx) return bad(401, "You are signed out. Sign in again.");
+  const ids = (new URL(request.url).searchParams.get("clips") ?? "").split(",").filter((id) => UUID.test(id)).slice(0, 60);
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) await closeDeadVoices(createAdminClient(), ctx.me.id);
+  const supabase = await createClient();
+  const found = await voicesFor(supabase, ids);
+  const { data: budget } = await supabase.rpc("gen_my_budget");
+  return NextResponse.json({ voices: Object.fromEntries(found), budget });
+}
 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return bad(403, "This request did not come from the generator.");

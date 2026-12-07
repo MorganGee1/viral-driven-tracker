@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GenLogo, GenNav } from "@/components/generate/GenNav";
 import { getGenContext } from "@/lib/generate/server";
+import { voiceReady } from "@/lib/generate/voice";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Generate", robots: { index: false } };
@@ -17,7 +18,7 @@ export default async function GenerateLayout({ children }: { children: React.Rea
     <div className="app-theme min-h-screen bg-bg">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-bg px-4 lg:gap-6 lg:px-6">
         <GenLogo />
-        <GenNav owner={ctx.owner} />
+        <GenNav owner={ctx.owner} voice={voiceReady()} />
         <div className="ml-auto flex items-center gap-4 text-sm text-ink-2">
           <Link href="/app" className="hidden transition-colors hover:text-ink sm:block">Tracker</Link>
           <div className="hidden items-center gap-2 md:flex">
