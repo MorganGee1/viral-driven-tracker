@@ -29,6 +29,9 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
   const [picking, setPicking] = useState(false);
   const [sending, setSending] = useState<string[]>([]);
   const [problems, setProblems] = useState<Record<string, string>>({});
+  // saving a clip's own voice: which clip's form is open, the name typed, and how it went
+  const [naming, setNaming] = useState<{ id: string; name: string; busy: boolean; error: string | null } | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [now, setNow] = useState(startedAt);
 
   const voice = (voices ?? []).find((v) => v.id === voiceId) ?? null;
@@ -85,6 +88,30 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
     setPicking(false);
   }
 
+  // "Save this voice": the voice in this clip becomes one of the team's voices, and the one in use
+  async function saveVoice() {
+    const form = naming;
+    if (!form || form.busy || form.name.trim().length < 2) return;
+    setNaming({ ...form, busy: true, error: null });
+    try {
+      const res = await fetch("/api/generate/voices", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job: form.id, name: form.name.trim() }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { voice?: VoiceOption; error?: string };
+      if (!res.ok || !data.voice) {
+        setNaming({ ...form, busy: false, error: data.error ?? "That did not save. Try again." });
+        return;
+      }
+      const made = data.voice;
+      setVoices((old) => [made, ...(old ?? []).filter((v) => v.id !== made.id)]);
+      pick(made);
+      setSaved(made.name);
+      setNaming(null);
+    } catch {
+      setNaming({ ...form, busy: false, error: "Could not reach the generator. Check your connection and try again." });
+    }
+  }
+
   async function change(job: JobView) {
     if (!voice || sending.includes(job.id)) return;
     setSending((s) => [...s, job.id]);
@@ -116,6 +143,7 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
           <h1 className="text-xl font-medium">Change a clip&apos;s voice</h1>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ink-2">
             Pick the voice once, then press the button on each clip. You get the same words and timing in the new voice as an audio file, so it lays under the clip with the lips still matching.
+            Found a clip where the character sounds right? Press &quot;Save this voice&quot; on it to keep that voice for every other clip.
           </p>
         </div>
         <div className="font-mono text-xs text-ink-3">Left this month <span className="num text-ink-2">{usd(budget.left)}</span></div>
@@ -132,6 +160,11 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
         </div>
         <button type="button" onClick={() => setPicking(true)} className={voice ? "btn-ghost" : "btn-primary"}>{voice ? "Change voice" : "Pick a voice"}</button>
       </div>
+      {saved && (
+        <div role="status" className="mt-3 rounded-lg border border-sky/40 bg-sky/10 px-3 py-2 text-xs leading-relaxed text-sky">
+          Saved &quot;{saved}&quot; to the team&apos;s voices. It is the voice in use now, so the buttons below change clips to it.
+        </div>
+      )}
 
       {jobs.length === 0 ? (
         <div className="card mt-4 flex min-h-[40vh] flex-col items-center justify-center p-10 text-center">
@@ -186,6 +219,26 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
                     title={tooDear ? `You have ${usd(budget.left)} left this month` : undefined}>
                     {busy ? "Sending…" : !voice ? "Pick a voice first" : tooDear ? "Over your cap" : `Change to ${voice.name} · ${usd(est)}`}
                   </button>
+
+                  {naming?.id === job.id ? (
+                    <form className="space-y-2 rounded-lg border border-line p-2.5" onSubmit={(e) => { e.preventDefault(); saveVoice(); }}>
+                      <div className="text-xs leading-relaxed text-ink-2">Keeps the voice in this clip as one of the team&apos;s voices. Name it after the character.</div>
+                      <input autoFocus value={naming.name} maxLength={40} placeholder="Dani" aria-label="Name for the voice"
+                        onChange={(e) => setNaming({ ...naming, name: e.target.value, error: null })} className="input w-full py-1.5" />
+                      {naming.error && <div role="status" className="text-xs leading-relaxed text-rose">{naming.error}</div>}
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setNaming(null)} className="btn-ghost btn-sm">Cancel</button>
+                        <button type="submit" disabled={naming.busy || naming.name.trim().length < 2} className="btn-primary btn-sm flex-1 disabled:cursor-not-allowed disabled:opacity-40">
+                          {naming.busy ? "Saving…" : "Save voice"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <button type="button" onClick={() => { setSaved(null); setNaming({ id: job.id, name: "", busy: false, error: null }); }}
+                      className="w-full text-center font-mono text-xs text-ink-3 underline underline-offset-4 hover:text-ink">
+                      Save this voice
+                    </button>
+                  )}
                 </div>
               </article>
             );

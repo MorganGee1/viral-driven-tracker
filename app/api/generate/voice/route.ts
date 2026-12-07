@@ -84,6 +84,8 @@ export async function POST(request: Request) {
   let voiceName = "";
   try {
     voiceName = (await listVoices()).find((v) => v.id === voiceId)?.name ?? "";
+    // a voice saved a moment ago may not be in the kept list yet: ask ElevenLabs again before saying no
+    if (!voiceName) voiceName = (await listVoices(true)).find((v) => v.id === voiceId)?.name ?? "";
   } catch (e) {
     return bad(502, voiceFailure(e));
   }

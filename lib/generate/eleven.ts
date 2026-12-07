@@ -73,10 +73,11 @@ let cached: { at: number; voices: VoiceOption[] } | null = null;
 
 /**
  * Every voice on the team's ElevenLabs account, the team's own (cloned, designed, professional) first.
- * Kept for five minutes so opening the picker does not ask ElevenLabs every time.
+ * Kept for five minutes so opening the picker does not ask ElevenLabs every time. `fresh` asks again anyway,
+ * for when a voice that was only just saved is not in the kept list.
  */
-export async function listVoices(): Promise<VoiceOption[]> {
-  if (cached && Date.now() - cached.at < 300000) return cached.voices;
+export async function listVoices(fresh = false): Promise<VoiceOption[]> {
+  if (!fresh && cached && Date.now() - cached.at < 300000) return cached.voices;
   const out: VoiceOption[] = [];
   let token = "";
   for (let page = 0; page < 6; page++) {
@@ -99,6 +100,40 @@ export async function listVoices(): Promise<VoiceOption[]> {
   out.sort((a, b) => Number(b.own) - Number(a.own) || a.name.localeCompare(b.name));
   cached = { at: Date.now(), voices: out };
   return out;
+}
+
+/**
+ * Saves a new voice on the team's ElevenLabs account, cloned from a recording (ElevenLabs calls this an
+ * instant voice clone). Returns the new voice's id. It uses one of the account's voice slots and no credits.
+ */
+export async function addVoice(name: string, description: string, file: Uint8Array, fileName: string, type: string): Promise<string> {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("description", description);
+  // a clip has room sound under the speech. ElevenLabs is asked to clean that off before it learns the voice.
+  form.append("remove_background_noise", "true");
+  form.append("files", new Blob([file as BlobPart], { type }), fileName);
+  const res = await send("/v1/voices/add", { method: "POST", body: form }, 50000);
+  if (!res.ok) await fail(res);
+  const d = (await res.json().catch(() => ({}))) as { voice_id?: string };
+  if (!d.voice_id) throw new ElevenError(0, "no_id", "ElevenLabs took the recording but gave no voice back");
+  cached = null; // the list has a new voice in it now
+  return d.voice_id;
+}
+
+/** What to tell a creator when a voice cannot be saved. */
+export function saveVoiceFailure(e: unknown): string {
+  const status = e instanceof ElevenError ? e.status : 0;
+  const code = e instanceof ElevenError ? e.code : "";
+  const detail = e instanceof Error ? e.message : "";
+  if (/limit_reached|max.*voices|voice_limit/i.test(code) || /maximum (number|amount) of (custom )?voices/i.test(detail)) return "The ElevenLabs account has no room for another voice. Ask your manager to delete one that is not used.";
+  if (/can_not_use_instant_voice_cloning|instant_voice_cloning|subscription/i.test(code)) return "The team's ElevenLabs plan does not include saving voices. Tell your manager.";
+  if (code === "quota_exceeded") return "The team's ElevenLabs credits have run out. Tell your manager.";
+  if (status === 401 || status === 403) return "The ElevenLabs key is not allowed to save voices. Tell your manager.";
+  if (status === 429) return "ElevenLabs is busy right now. Try again in a minute.";
+  if (status === -1) return "ElevenLabs did not answer. Try again.";
+  if (status === 400 || status === 422) return `ElevenLabs could not make a voice from this clip: ${detail.slice(0, 240)}`;
+  return `The voice could not be saved${detail ? ` (${detail.slice(0, 200)})` : ""}.`;
 }
 
 // ---------- the voice changer ----------

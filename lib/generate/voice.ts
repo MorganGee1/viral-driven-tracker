@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { changeVoice, elevenConfigured, voiceFailure, voiceUsdPerMin } from "@/lib/generate/eleven";
 import { aacFromMp4 } from "@/lib/generate/mp4audio";
-import { VOICE_MODEL } from "@/lib/generate/models";
+import { KEEP_DAYS, VOICE_MODEL } from "@/lib/generate/models";
 import { freshFileUrl } from "@/lib/generate/revana";
 import type { VoiceTrack } from "@/lib/generate/types";
 
@@ -69,12 +69,52 @@ export async function closeDeadVoices(admin: SupabaseClient, ownerId: string): P
     .eq("owner_id", ownerId).eq("model", VOICE_MODEL).in("status", ["queued", "running"]).lt("created_at", new Date(Date.now() - 180000).toISOString());
 }
 
-class Plain extends Error {}
+/** Something went wrong that the creator can be told as it is. */
+export class Plain extends Error {}
+
+/** Where a finished clip's file is. */
+export type ClipSource = { provider: string; provider_task_id: string | null; result_urls: string[] | null };
+
+/**
+ * A clip's sound, ready to send to ElevenLabs. The sound is taken out of the clip when it can be, which
+ * makes the upload a hundred times smaller. Otherwise the whole clip comes back and ElevenLabs is left to
+ * find the sound in it. Throws a Plain error the creator can read.
+ */
+export async function clipSound(source: ClipSource): Promise<{ bytes: Uint8Array; name: string; type: string }> {
+  // Revana's addresses are short-lived, so a fresh one is asked for
+  const fresh = source.provider === "revana" && source.provider_task_id ? await freshFileUrl(source.provider_task_id) : null;
+  const url = fresh ?? source.result_urls?.[0] ?? "";
+  if (!/^https:\/\//.test(url)) throw new Plain("This clip's file is gone, so its voice cannot be used. Not charged.");
+  let res: Response;
+  try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) }); } catch { throw new Plain("The clip's file could not be downloaded. Try again. Not charged."); }
+  if (!res.ok) throw new Plain("The clip's file could not be opened. It may have been deleted by now. Not charged.");
+  if (Number(res.headers.get("content-length")) > MAX_CLIP_BYTES) throw new Plain("This clip's file is too big to work on. Not charged.");
+  const clip = new Uint8Array(await res.arrayBuffer());
+  const sound = aacFromMp4(clip);
+  if (sound) return { bytes: sound, name: "clip.aac", type: "audio/aac" };
+  if (clip.byteLength > ELEVEN_MAX_BYTES) throw new Plain("This clip is over 50 MB, more than ElevenLabs takes. Make it at a lower resolution. Not charged.");
+  return { bytes: clip, name: "clip.mp4", type: "video/mp4" };
+}
+
+/** A finished clip of this creator's that has sound and whose file is still there, or why it cannot be used. */
+export async function clipForVoice(admin: SupabaseClient, ownerId: string, clipId: string): Promise<{ clip: ClipSource & { id: string; model: string; prompt: string; seconds: number } } | { error: string; status: number }> {
+  const { data } = await admin.from("gen_jobs")
+    .select("id, model, provider, provider_task_id, prompt, settings, seconds, status, result_urls, finished_at")
+    .eq("id", clipId).eq("owner_id", ownerId).maybeSingle();
+  const c = data as (ClipSource & { id: string; model: string; prompt: string; seconds: number; status: string; settings: { audio?: boolean } | null; finished_at: string | null }) | null;
+  if (!c || c.model === VOICE_MODEL) return { error: "That clip is not one of yours.", status: 404 };
+  if (c.status !== "done") return { error: "Wait for the clip to finish first.", status: 400 };
+  if (c.settings?.audio === false) return { error: "This clip was made without sound, so there is no voice in it.", status: 400 };
+  const hasFile = c.provider === "revana" ? !!c.provider_task_id : !!c.result_urls?.[0];
+  const expired = c.provider !== "revana" && !!c.finished_at && Date.now() > Date.parse(c.finished_at) + KEEP_DAYS * 86400000;
+  if (!hasFile || expired) return { error: "This clip's file is gone. Make the clip again.", status: 400 };
+  return { clip: c };
+}
 
 export type VoiceWork = {
   id: string; ownerId: string; voiceId: string; estUsd: number;
   /** The clip whose sound is being changed. */
-  source: { provider: string; provider_task_id: string | null; result_urls: string[] | null };
+  source: ClipSource;
 };
 
 /** Does one voice change from start to finish and writes down how it ended. Never throws. */
@@ -84,25 +124,13 @@ export async function runVoiceChange(admin: SupabaseClient, w: VoiceWork): Promi
     return admin.from("gen_jobs").update({ ...patch, finished_at: now, checked_at: now }).eq("id", w.id).eq("status", "running");
   };
   try {
-    // 1. the clip's file. Revana's addresses are short-lived, so a fresh one is asked for.
-    const fresh = w.source.provider === "revana" && w.source.provider_task_id ? await freshFileUrl(w.source.provider_task_id) : null;
-    const url = fresh ?? w.source.result_urls?.[0] ?? "";
-    if (!/^https:\/\//.test(url)) throw new Plain("This clip's file is gone, so its voice cannot be changed. Not charged.");
-    let res: Response;
-    try { res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) }); } catch { throw new Plain("The clip's file could not be downloaded. Try again. Not charged."); }
-    if (!res.ok) throw new Plain("The clip's file could not be opened. It may have been deleted by now. Not charged.");
-    if (Number(res.headers.get("content-length")) > MAX_CLIP_BYTES) throw new Plain("This clip's file is too big to work on. Not charged.");
-    const clip = new Uint8Array(await res.arrayBuffer());
+    // 1. the clip's sound
+    const sound = await clipSound(w.source);
 
-    // 2. its sound. Taken out when it can be, which makes the upload a hundred times smaller.
-    //    Otherwise the whole clip is sent and ElevenLabs is left to find the sound in it.
-    const sound = aacFromMp4(clip);
-    if (!sound && clip.byteLength > ELEVEN_MAX_BYTES) throw new Plain("This clip is over 50 MB, more than ElevenLabs takes. Make it at a lower resolution. Not charged.");
+    // 2. the voice changer
+    const made = await changeVoice(sound.bytes, sound.name, sound.type, w.voiceId);
 
-    // 3. the voice changer
-    const made = sound ? await changeVoice(sound, "clip.aac", "audio/aac", w.voiceId) : await changeVoice(clip, "clip.mp4", "video/mp4", w.voiceId);
-
-    // 4. keep the result, filed under the creator
+    // 3. keep the result, filed under the creator
     const path = `${w.ownerId}/${w.id}.mp3`;
     const { error: upError } = await admin.storage.from(BUCKET).upload(path, made.audio, { contentType: "audio/mpeg", upsert: true });
     if (upError) throw new Plain("The new voice was made but could not be saved. Tell your manager: ElevenLabs will have charged for it.");

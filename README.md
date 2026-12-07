@@ -267,6 +267,8 @@ The money: a voice change is booked like a clip, through the same gate, so it si
 
 How it travels: `app/api/generate/voice` checks the clip is theirs and finished with sound, checks the voice is on the account, books it, answers straight away and then does the work (`lib/generate/voice.ts`): it downloads the clip, takes the sound out (`lib/generate/mp4audio.ts`, plain code, no outside program, the sound is copied not re-encoded), sends it through the voice changer (`lib/generate/eleven.ts`, the only file that talks to ElevenLabs) and keeps the MP3 in `gen-audio` under the creator's folder. If the sound cannot be taken out (not AAC, or an unusual file layout) the whole clip is sent instead. The creator's screen picks the result up within a few seconds.
 
+Save this voice: each clip on the Voice tab also has "Save this voice". It makes a new voice on the team's ElevenLabs account from that clip's sound (an ElevenLabs instant voice clone, `POST /v1/voices/add`), named by the creator, and makes it the voice in use. So when a character comes out sounding right in one clip, that exact voice can be put on every other clip. It costs no credits but uses one of the account's voice slots, and the plan has to include instant voice cloning. Only clips made in the generator can be used, never a file from outside. The voice's description on ElevenLabs says who saved it and from which clip.
+
 One voice per clip: the voice changer turns everything spoken in the clip into the chosen voice. A clip with two people talking needs its two halves done separately in an editor.
 
 ### How a clip travels
