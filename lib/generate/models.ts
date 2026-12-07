@@ -3,9 +3,19 @@
 // No secrets and no network calls in here.
 //
 // Prices are the provider's list price in US dollars per second of finished video, with image references
-// only (no reference videos). Checked against kie.ai on 5 Dec 2026. The price a clip is finally recorded
-// at comes from what the provider says it charged, not from this table: this table is for the estimate
-// shown before sending and for holding room under a cap while a clip renders.
+// only (no reference videos). There are two providers and each has its own prices: kie.ai (checked 5 Dec 2026,
+// the `resolutions` on each model below) and Revana (checked 7 Dec 2026, the REVANA table further down).
+// The price a clip is finally recorded at comes from what the provider says it charged, not from these
+// tables: they are for the estimate shown before sending and for holding room under a cap while a clip renders.
+
+/** Who renders the clips. The owner picks one on the spend page. */
+export type Provider = "kie" | "revana";
+export const PROVIDERS: { key: Provider; name: string; keyName: string }[] = [
+  { key: "kie", name: "Kie", keyName: "KIE_API_KEY" },
+  { key: "revana", name: "Revana", keyName: "REVANA_API_KEY" },
+];
+export const isProvider = (v: unknown): v is Provider => v === "kie" || v === "revana";
+export const providerName = (p: string | null | undefined) => PROVIDERS.find((x) => x.key === p)?.name ?? "Kie";
 
 export type ModelKey = "seedance-2-5" | "wan-3-0" | "magi-2";
 export type Resolution = "480p" | "720p" | "1080p";
@@ -54,7 +64,7 @@ export const MODELS: ModelSpec[] = [
     key: "wan-3-0",
     name: "Wan 3.0",
     maker: "Alibaba",
-    line: "About a quarter of Seedance's price at the same resolution.",
+    line: "A fraction of Seedance's price at the same resolution.",
     resolutions: [
       { key: "480p", usdPerSec: 0.04 },
       { key: "720p", usdPerSec: 0.08 },
@@ -90,17 +100,38 @@ export const getModel = (key: string | null | undefined): ModelSpec | undefined 
 export const modelName = (key: string) => getModel(key)?.name ?? key;
 
 export const MAX_BATCH = 4;
-/** The provider keeps a finished file for this many days. After that the link is dead. */
+/** Kie keeps a finished file for this many days. After that the link is dead. Revana does not publish a number. */
 export const KEEP_DAYS = 14;
 
-export const ratePerSec = (spec: ModelSpec, resolution: Resolution) =>
-  spec.resolutions.find((r) => r.key === resolution)?.usdPerSec ?? null;
+/**
+ * Revana's list price per second (revana.si/pricing, 7 Dec 2026). `frames` is its dearer rate for a clip that
+ * starts from an exact first frame, which only Seedance 2.5 has.
+ */
+const REVANA: Record<ModelKey, { std: Partial<Record<Resolution, number>>; frames?: Partial<Record<Resolution, number>> }> = {
+  "seedance-2-5": { std: { "480p": 0.09, "720p": 0.21, "1080p": 0.52 }, frames: { "480p": 0.11, "720p": 0.25, "1080p": 0.55 } },
+  "wan-3-0": { std: { "480p": 0.045, "720p": 0.075, "1080p": 0.145 } },
+  "magi-2": { std: { "1080p": 0.075 } },
+};
+
+/** Dollars per second for this model, resolution and provider. Null when the model does not offer that resolution. */
+export function ratePerSec(spec: ModelSpec, resolution: Resolution, provider: Provider = "kie", mode: Mode = "reference"): number | null {
+  const kie = spec.resolutions.find((r) => r.key === resolution)?.usdPerSec ?? null;
+  if (kie === null || provider === "kie") return kie;
+  const p = REVANA[spec.key];
+  return (mode === "frames" ? p.frames?.[resolution] : undefined) ?? p.std[resolution] ?? null;
+}
 
 /** Dollars for one clip, before sending. Null when the model does not offer that resolution. */
-export function estimateUsd(spec: ModelSpec, resolution: Resolution, seconds: number): number | null {
-  const rate = ratePerSec(spec, resolution);
+export function estimateUsd(spec: ModelSpec, resolution: Resolution, seconds: number, provider: Provider = "kie", mode: Mode = "reference"): number | null {
+  const rate = ratePerSec(spec, resolution, provider, mode);
   if (rate === null) return null;
   return Math.round(rate * seconds * 10000) / 10000;
+}
+
+/** The cheapest and dearest per-second price a model has on a provider, for the model picker. */
+export function rateRange(spec: ModelSpec, provider: Provider = "kie"): { low: number; high: number } {
+  const all = spec.resolutions.map((r) => ratePerSec(spec, r.key, provider)).filter((n): n is number => n !== null);
+  return { low: Math.min(...all), high: Math.max(...all) };
 }
 
 export const clampDuration = (spec: ModelSpec, seconds: number) =>

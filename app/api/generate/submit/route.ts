@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
-import { KieError, buildTask, createTask, sendFailure } from "@/lib/generate/kie";
+import type { ClipRequest } from "@/lib/generate/kie";
 import {
   MAX_BATCH, estimateUsd, getModel, refProblem, usd,
-  type Aspect, type Mode, type Resolution,
+  type Aspect, type Mode, type Provider, type Resolution,
 } from "@/lib/generate/models";
+import { buildFor, sendFailureText, sendOrMove, stopsBatch } from "@/lib/generate/provider";
 import { JOB_COLS, generatorReady, getGenContext, viewsFor, type JobRef, type JobRow } from "@/lib/generate/server";
 import { SITE } from "@/lib/site";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -19,6 +20,8 @@ export const maxDuration = 60;
  *   2. is the request something the chosen model accepts
  *   3. do the pictures belong to them
  *   4. for each clip in the batch: book it against their cap (refused here if it would go over), then send it
+ *      to the provider in use. If that provider says its balance has run out and the other provider's key is
+ *      set, the generator moves over to the other one, for this clip and every clip after it.
  * A clip that is refused or fails to send costs nothing and says why.
  */
 
@@ -51,7 +54,8 @@ export async function POST(request: Request) {
   if (!ctx) return bad(401, "You are signed out. Sign in again.");
   if (!ctx.installed || !ctx.budget) return bad(503, "The generator is not set up yet.");
   if (!ctx.budget.can_use) return bad(403, "You do not have access to the generator. Ask your manager for an invite.");
-  if (!generatorReady()) return bad(503, "Generating is not switched on yet. Tell your manager.");
+  let provider: Provider = ctx.provider;
+  if (!generatorReady(provider)) return bad(503, "Generating is not switched on yet. Tell your manager.");
 
   let body: Record<string, unknown>;
   try { body = (await request.json()) as Record<string, unknown>; } catch { return bad(400, "That request could not be read."); }
@@ -69,8 +73,9 @@ export async function POST(request: Request) {
     return bad(400, `${spec.name} makes clips from ${spec.duration.min} to ${spec.duration.max} seconds.`);
   }
   const resolution = String(body.resolution ?? "") as Resolution;
-  const est = estimateUsd(spec, resolution, duration);
-  if (est === null) return bad(400, `${spec.name} does not offer ${resolution || "that resolution"}.`);
+  const priced = estimateUsd(spec, resolution, duration, provider, mode);
+  if (priced === null) return bad(400, `${spec.name} does not offer ${resolution || "that resolution"}.`);
+  let est: number = priced;
   const aspect = (mode === "frames" ? spec.aspects[0] : String(body.aspect ?? "")) as Aspect;
   if (!spec.aspects.includes(aspect)) return bad(400, `${spec.name} does not offer that shape.`);
   const audio = body.audio !== false;
@@ -116,13 +121,14 @@ export async function POST(request: Request) {
     for (const r of refs) urls.push(byPath.get(r.path) as string);
   }
 
-  const task = buildTask(spec, {
+  const clip: ClipRequest = {
     mode, prompt, duration, resolution, aspect, audio,
     refUrls: mode === "reference" ? urls : [],
     firstFrameUrl: mode === "frames" ? urls[0] : undefined,
     lastFrameUrl: mode === "frames" ? urls[1] : undefined,
-  });
-  // The provider can only call the live site. Anywhere else, clips are picked up by checking on them instead.
+  };
+  // Kie can call the live site when a clip ends. Anywhere else, and for Revana (which does not call back),
+  // clips are picked up by checking on them instead.
   const callback = process.env.VERCEL_ENV === "production" ? `${SITE.url}/api/generate/callback` : undefined;
   const settings = { duration, resolution, aspect, audio };
   const batch = crypto.randomUUID();
@@ -131,25 +137,36 @@ export async function POST(request: Request) {
   let refused: string | null = null;
   for (let i = 0; i < count; i++) {
     const { data, error } = await admin.rpc("gen_reserve", {
-      p_user: ctx.me.id, p_batch: batch, p_model: spec.key, p_provider_model: task.model, p_mode: mode,
+      p_user: ctx.me.id, p_batch: batch, p_model: spec.key, p_provider_model: buildFor(provider, spec, clip).model, p_mode: mode,
       p_prompt: prompt, p_settings: settings, p_refs: refs, p_seconds: duration, p_est: est,
     });
     const r = data as Reserve | null;
     if (error || !r) { refused = "Could not book this clip. Try again."; break; }
     if (!r.ok || !r.id) { refused = refusal(r, est); break; }
-    made.push(r.id);
+    const jobId = r.id;
+    made.push(jobId);
     const now = new Date().toISOString();
     try {
-      const taskId = await createTask(task.model, task.input, callback);
+      // Goes to the provider in use. If that one is out of money and the other is set up, the generator moves
+      // over: this clip is re-priced and sent there, and so is every clip after it until the owner switches back.
+      const sent = await sendOrMove(provider, spec, clip, {
+        jobId, callback,
+        price: (p) => estimateUsd(spec, resolution, duration, p, mode),
+        moved: (to, estUsd, model) => admin.from("gen_jobs").update({ est_usd: estUsd, provider_model: model }).eq("id", jobId),
+      });
+      if (sent.moved) {
+        provider = sent.provider;
+        est = estimateUsd(spec, resolution, duration, provider, mode) ?? est;
+      }
       // The clip is now rendering and will be charged. Its task id is the only way to find it again, so if
       // writing it down fails, try once more before moving on.
-      const mark = () => admin.from("gen_jobs").update({ provider_task_id: taskId, status: "running", started_at: now }).eq("id", r.id);
+      const mark = () => admin.from("gen_jobs").update({ provider: sent.provider, provider_task_id: sent.taskId, status: "running", started_at: now }).eq("id", jobId);
       const { error: markError } = await mark();
       if (markError) await mark();
     } catch (e) {
-      await admin.from("gen_jobs").update({ status: "failed", cost_usd: 0, error: sendFailure(e), finished_at: now }).eq("id", r.id);
+      await admin.from("gen_jobs").update({ status: "failed", cost_usd: 0, error: sendFailureText(e), finished_at: now }).eq("id", jobId);
       // a dead key, an empty balance or a rate limit will fail the rest of the batch the same way: stop here
-      if (e instanceof KieError && [401, 402, 429, 455].includes(e.code)) break;
+      if (stopsBatch(e)) break;
     }
   }
 

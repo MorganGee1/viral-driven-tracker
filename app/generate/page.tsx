@@ -35,17 +35,17 @@ export default async function GeneratePage() {
   const supabase = await createClient();
   const rows = await listJobs(supabase, ctx.me.id, { limit: PAGE });
   const jobs = await viewsFor(supabase, rows);
-  const ready = generatorReady();
+  const ready = generatorReady(ctx.provider);
   return (
     <>
       {!ready && (
         <div className="border-b border-amber/40 bg-amber/10 px-4 py-3 text-sm leading-relaxed text-amber lg:px-6">
           {ctx.owner
-            ? <>Generating is switched off until these are set in Vercel (Settings, Environment Variables) and the site is redeployed: <span className="font-mono">{missingKeys().join(", ")}</span>. Everything else on this page works.</>
+            ? <>Generating is switched off until these are set in Vercel (Settings, Environment Variables) and the site is redeployed: <span className="font-mono">{missingKeys(ctx.provider).join(", ")}</span>. Everything else on this page works.</>
             : <>Generating is not switched on yet. You can add your pictures and write prompts now, and send them once it is switched on.</>}
         </div>
       )}
-      <Studio userId={ctx.me.id} ready={ready} initialJobs={jobs} initialMore={rows.length >= PAGE} initialBudget={ctx.budget} startedAt={Date.now()} />
+      <Studio userId={ctx.me.id} ready={ready} provider={ctx.provider} initialJobs={jobs} initialMore={rows.length >= PAGE} initialBudget={ctx.budget} startedAt={Date.now()} />
     </>
   );
 }

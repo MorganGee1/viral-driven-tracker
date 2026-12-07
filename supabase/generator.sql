@@ -27,10 +27,13 @@ create table if not exists public.gen_settings (
   team_ceiling_usd numeric(10,2) not null default 1000 check (team_ceiling_usd >= 0),
   -- clips one person may have in the queue at once
   max_running integer not null default 4 check (max_running between 1 and 20),
+  -- who new clips are sent to. The owner switches it on the spend page.
+  provider text not null default 'kie' check (provider in ('kie', 'revana')),
   updated_by uuid references public.profiles(id) on delete set null,
   updated_at timestamptz not null default now()
 );
 alter table public.gen_settings alter column default_cap_usd set default 0.01;
+alter table public.gen_settings add column if not exists provider text not null default 'kie' check (provider in ('kie', 'revana'));
 insert into public.gen_settings (id) values (true) on conflict (id) do nothing;
 
 -- =====================================================================
@@ -92,7 +95,7 @@ create table if not exists public.gen_jobs (
   owner_id uuid not null references public.profiles(id) on delete cascade,
   batch_id uuid,
   model text not null,                       -- our name for it: seedance-2-5, wan-3-0, magi-2
-  provider text not null default 'kie',
+  provider text not null default 'kie',      -- who rendered it: kie or revana
   provider_model text not null,              -- the provider's name for it
   provider_task_id text unique,
   mode text not null check (mode in ('text', 'reference', 'frames')),

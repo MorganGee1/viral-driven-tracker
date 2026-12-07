@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAllProfiles, type Profile } from "@/lib/data";
 import { getCredits, kieConfigured, usdPerCredit } from "@/lib/generate/kie";
+import { PROVIDERS, type Provider } from "@/lib/generate/models";
+import { activeProvider, providerConfigured } from "@/lib/generate/provider";
+import { getRevanaBalance } from "@/lib/generate/revana";
 import { JOB_COLS, missingKeys, viewsFor, type JobRow, type JobView } from "@/lib/generate/server";
 
 // Everything the generator's "Spend and access" page shows, worked out here so the page itself only draws.
@@ -15,11 +18,14 @@ export type TeamRow = {
   usd: number; clips: number; failed: number; seconds: number; last: string | null; month: number;
 };
 export type TeamInvite = { id: string; code: string; name: string; cap_usd: number | null; active: boolean; expires_at: string | null; max_uses: number | null; uses: number };
+/** One provider as the spend page shows it: whether its key is on the site and what is left on its account. */
+export type TeamProvider = { key: Provider; name: string; keyName: string; keyOn: boolean; inUse: boolean; balanceUsd: number | null };
 export type TeamData = {
   period: TeamPeriod; here: string; q: string;
   total: number; totalClips: number; totalSeconds: number; monthTotal: number;
   defaultCap: number; ceiling: number; maxRunning: number;
   credits: number | null; balanceUsd: number | null; keyOn: boolean; missing: string[];
+  provider: Provider; providers: TeamProvider[];
   rows: TeamRow[]; top: number; onCount: number; offCount: number; candidates: Profile[];
   invites: TeamInvite[]; origin: string;
   byModel: { model: string; clips: number; seconds: number; usd: number }[];
@@ -39,7 +45,7 @@ export function teamPeriod(key: string | undefined): TeamPeriod {
 export async function loadTeam(supabase: SupabaseClient, sp: { period?: string; q?: string }, origin: string): Promise<TeamData> {
   const period = teamPeriod(sp.period);
   const here = `/generate/team${period.key === "month" ? "" : `?period=${period.key}`}`;
-  const [people, accessRes, limitsRes, spendRes, monthRes, modelRes, inviteRes, recentRes, credits] = await Promise.all([
+  const [people, accessRes, limitsRes, spendRes, monthRes, modelRes, inviteRes, recentRes, credits, revanaUsd, provider] = await Promise.all([
     getAllProfiles(),
     supabase.from("gen_access").select("user_id, enabled, cap_usd, granted_at"),
     supabase.from("gen_settings").select("default_cap_usd, team_ceiling_usd, max_running").eq("id", true).maybeSingle(),
@@ -49,7 +55,15 @@ export async function loadTeam(supabase: SupabaseClient, sp: { period?: string; 
     supabase.from("gen_invites").select("id, code, name, cap_usd, active, expires_at, max_uses, uses").order("created_at", { ascending: false }),
     supabase.from("gen_jobs").select(JOB_COLS).order("created_at", { ascending: false }).limit(8),
     kieConfigured() ? getCredits().catch(() => null) : Promise.resolve(null),
+    providerConfigured("revana") ? getRevanaBalance().catch(() => null) : Promise.resolve(null),
+    activeProvider(),
   ]);
+  const kieUsd = credits === null ? null : credits * usdPerCredit();
+  const providers: TeamProvider[] = PROVIDERS.map((p) => ({
+    key: p.key, name: p.name, keyName: p.keyName, keyOn: providerConfigured(p.key), inUse: p.key === provider,
+    balanceUsd: p.key === "revana" ? revanaUsd : kieUsd,
+  }));
+  const inUse = providers.find((p) => p.inUse) ?? providers[0];
 
   const limits = limitsRes.data ?? { default_cap_usd: 50, team_ceiling_usd: 1000, max_running: 4 };
   const defaultCap = Number(limits.default_cap_usd), ceiling = Number(limits.team_ceiling_usd);
@@ -87,7 +101,9 @@ export async function loadTeam(supabase: SupabaseClient, sp: { period?: string; 
     totalSeconds: [...spend.values()].reduce((a, s) => a + Number(s.seconds), 0),
     monthTotal: [...month.values()].reduce((a, n) => a + n, 0),
     defaultCap, ceiling, maxRunning: Number(limits.max_running),
-    credits, balanceUsd: credits === null ? null : credits * usdPerCredit(), keyOn: kieConfigured(), missing: missingKeys(),
+    // the balance card shows the provider in use. Kie counts in credits, Revana in dollars.
+    credits: provider === "kie" ? credits : null, balanceUsd: inUse.balanceUsd, keyOn: inUse.keyOn, missing: missingKeys(provider),
+    provider, providers,
     rows, top: rows[0]?.usd ?? 0, onCount: rows.filter((r) => r.on).length, offCount: off.length,
     candidates: needle ? off.filter((p) => `${p.username} ${p.discord_username ?? ""}`.toLowerCase().includes(needle)).slice(0, 30) : [],
     invites: ((inviteRes.data ?? []) as (Omit<TeamInvite, "cap_usd"> & { cap_usd: number | string | null })[])

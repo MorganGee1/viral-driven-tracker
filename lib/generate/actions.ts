@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/data";
 import { flashQuery } from "@/lib/flash";
+import { isProvider, providerName } from "@/lib/generate/models";
 import { createClient } from "@/lib/supabase/server";
 
 // What the owner does on the generator's "Spend and access" page: switch people on and off, set caps,
@@ -135,4 +136,18 @@ export async function genSetInviteActive(fd: FormData) {
   const { data, error } = await supabase.from("gen_invites").update({ active }).eq("id", id).select("id");
   if (error || !data?.length) fail(to, "Could not change that invite link.");
   done(to, active ? "Invite link switched on." : "Invite link switched off. Nobody new can get in with it.");
+}
+
+/** Which provider new clips are sent to. Clips already rendering finish at the provider they started on. */
+export async function genSetProvider(fd: FormData) {
+  const me = await requireOwner();
+  const to = back(fd);
+  const provider = str(fd, "provider", 20);
+  if (!isProvider(provider)) fail(to, "Pick a provider.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("gen_settings")
+    .update({ provider, updated_by: me.id, updated_at: new Date().toISOString() })
+    .eq("id", true).select("id");
+  if (error || !data?.length) fail(to, "Could not switch. If this is the first time, run supabase/2026-12-07-provider.sql in Supabase first.");
+  done(to, `New clips now go through ${providerName(provider)}.`);
 }

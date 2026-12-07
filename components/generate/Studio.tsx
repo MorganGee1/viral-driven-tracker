@@ -5,8 +5,8 @@ import { PromptBox, type PromptHandle } from "@/components/generate/PromptBox";
 import { RefPicker } from "@/components/generate/RefPicker";
 import { addToLibrary, archiveFromLibrary } from "@/lib/generate/image";
 import {
-  MAX_BATCH, MODELS, clampDuration, estimateUsd, getModel, imageMentions, promptSpec, ratePerSec, refProblem, usd, usdRate,
-  type Aspect, type ModelKey, type Resolution, type Settings,
+  MAX_BATCH, MODELS, clampDuration, estimateUsd, getModel, imageMentions, promptSpec, ratePerSec, rateRange, refProblem, usd, usdRate,
+  type Aspect, type ModelKey, type Provider, type Resolution, type Settings,
 } from "@/lib/generate/models";
 import type { Budget, JobView, RefView } from "@/lib/generate/types";
 import { createClient } from "@/lib/supabase/client";
@@ -38,9 +38,10 @@ function ShapeGlyph({ aspect }: { aspect: Aspect }) {
 /**
  * The generator screen. Left: what to make (model, pictures, prompt, settings, price). Right: what was made.
  * `ready` is false until the provider key is on the site. `userId` is who is signed in (pictures are filed under it).
+ * `provider` is who renders the clips right now: the prices on screen are that provider's.
  */
-export function Studio({ userId, ready, initialJobs, initialMore, initialBudget, startedAt }: {
-  userId: string; ready: boolean; initialJobs: JobView[]; initialMore: boolean; initialBudget: Budget;
+export function Studio({ userId, ready, provider, initialJobs, initialMore, initialBudget, startedAt }: {
+  userId: string; ready: boolean; provider: Provider; initialJobs: JobView[]; initialMore: boolean; initialBudget: Budget;
   /** The server's clock when it built the page, so timers start from the same number on both sides. */
   startedAt: number;
 }) {
@@ -223,8 +224,8 @@ export function Studio({ userId, ready, initialJobs, initialMore, initialBudget,
   }
 
   // ---- checks, in plain words, before any money is spent ----
-  const rate = ratePerSec(spec, settings.resolution) ?? 0;
-  const each = estimateUsd(spec, settings.resolution, settings.duration) ?? 0;
+  const rate = ratePerSec(spec, settings.resolution, provider, mode) ?? 0;
+  const each = estimateUsd(spec, settings.resolution, settings.duration, provider, mode) ?? 0;
   const total = Math.round(each * count * 100) / 100;
   const mentions = useMemo(() => imageMentions(prompt), [prompt]);
   const said = useMemo(() => promptSpec(prompt), [prompt]);
@@ -424,7 +425,7 @@ export function Studio({ userId, ready, initialJobs, initialMore, initialBudget,
             {pickingModel && (
               <div className="mt-2 space-y-1.5" role="radiogroup" aria-label="Model">
                 {MODELS.map((m) => {
-                  const low = Math.min(...m.resolutions.map((r) => r.usdPerSec)), high = Math.max(...m.resolutions.map((r) => r.usdPerSec));
+                  const { low, high } = rateRange(m, provider);
                   return (
                     <button key={m.key} type="button" role="radio" aria-checked={m.key === model} onClick={() => pickModel(m.key)}
                       className={`block w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${m.key === model ? "border-ink bg-panel-2" : "border-line hover:border-line-2"}`}>
@@ -525,7 +526,7 @@ export function Studio({ userId, ready, initialJobs, initialMore, initialBudget,
             <label className="block">
               <span className="label">Resolution</span>
               <select value={settings.resolution} onChange={(e) => setSettings({ ...settings, resolution: e.target.value as Resolution })} className="select num mt-1 py-1.5 font-mono">
-                {spec.resolutions.map((r) => <option key={r.key} value={r.key}>{r.key} · {usdRate(r.usdPerSec)}/s</option>)}
+                {spec.resolutions.map((r) => <option key={r.key} value={r.key}>{r.key} · {usdRate(ratePerSec(spec, r.key, provider, mode) ?? r.usdPerSec)}/s</option>)}
               </select>
             </label>
             {tab === "refs" && (

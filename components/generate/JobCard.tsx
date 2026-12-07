@@ -52,7 +52,8 @@ export function JobCard({ job, now, onReuse, onHide, owner }: {
   const spec = getModel(job.model);
   const shape = job.mode === "frames" ? "aspect-[9/16]" : SHAPE[job.settings?.aspect] ?? "aspect-[9/16]";
   const waiting = job.status === "queued" || job.status === "running";
-  const keep = keepUntil(job.finished_at, now);
+  // Kie says how long it keeps a file. Revana does not, so its clips carry no last day.
+  const keep = job.provider === "revana" ? null : keepUntil(job.finished_at, now);
   const long = job.prompt.length > 180;
 
   async function copy() {
@@ -127,6 +128,9 @@ export function JobCard({ job, now, onReuse, onHide, owner }: {
         </div>
         {job.status === "done" && keep && !keep.gone && (
           <div className="font-mono text-[11px] text-ink-3">Download by {keep.label}. Files are kept {KEEP_DAYS} days.</div>
+        )}
+        {job.status === "done" && job.url && job.provider === "revana" && (
+          <div className="font-mono text-[11px] text-ink-3">Download it today. Files are only kept for a limited time.</div>
         )}
       </div>
     </article>

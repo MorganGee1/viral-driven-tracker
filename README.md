@@ -235,6 +235,20 @@ To add a model: add it to `MODELS` in `lib/generate/models.ts` and give it a bra
 4. Optional: `KIE_USD_PER_CREDIT`, if a top-up bonus makes a credit cost less than $0.005.
 5. As the owner, open `/generate/team`, set the limits, switch people on with a cap each.
 
+### A second provider: Revana
+
+The generator can send clips to Revana (revana.si) instead of kie.ai. Same three models, different prices (Seedance 2.5 is about a third cheaper there, Wan 3.0 at 480p is slightly dearer).
+
+1. Supabase > SQL Editor > paste all of `supabase/2026-12-07-provider.sql` > Run. It adds one setting. Until it is run, everything keeps going to kie.ai.
+2. Vercel > Settings > Environment Variables > add `REVANA_API_KEY` (revana.si > dashboard), then redeploy.
+3. On `/generate/team`, under "Provider", press "Switch to Revana". Switch back the same way.
+
+What changes when it is switched: new clips go to the provider in use, and the prices creators see (and the room booked under their cap) are that provider's. Clips already rendering finish where they started. The balance card shows the account of the provider in use.
+
+Moving over by itself: if the provider in use says its account has run out of money and the other provider's key is set, the generator switches the setting, re-prices the clip at the other provider's price and sends it there. Every clip after that goes to the other one until the owner switches back.
+
+Revana does not call the site when a clip ends, so its clips are picked up by checking on them (step 2 of "How a clip travels" below, the safety net). Its file addresses are short-lived, so a Revana clip is opened through `app/api/generate/file/[id]`, which asks Revana for a fresh address each time. Revana does not publish how long it keeps files, so those cards say to download the same day.
+
 Until the key is set the generator opens, creators can upload pictures and write prompts, and Generate says it is not switched on yet.
 
 `generate.viraldrivenmedia.com` is a short way in: once that domain is added to the Vercel project it sends people to `/generate` on the main address (sign-in lives on one address, so the generator does too).
@@ -245,13 +259,14 @@ Until the key is set the generator opens, creators can upload pictures and write
 2. kie.ai renders it and calls `app/api/generate/callback`. That call is only a nudge: the site then asks kie.ai directly for the clip's state and charge, and writes those down. As a safety net, the creator's screen also asks every few seconds while something is rendering, and anything that has been quiet too long is checked directly.
 3. The finished file stays on kie.ai's servers for 14 days. The card says the last day to download it.
 
-`lib/generate/kie.ts` is the only file that talks to kie.ai.
+`lib/generate/kie.ts` is the only file that talks to kie.ai, `lib/generate/revana.ts` the only one that talks to Revana, and `lib/generate/provider.ts` the one doorway to both: the rest of the generator asks it to send a clip or check on one and never cares which provider is behind it.
 
 ### What has and has not been run
 
 - The database rules were run on a local Postgres with a stand-in for Supabase, as an owner, a team member, a creator, a paused creator and a signed-out visitor: caps, the ceiling, the queue limit, failed clips not counting, invite links, and every "cannot" in the list above.
 - Prices, limits, prompt reading and the request built for each model and mode were checked by script against kie.ai's published examples.
 - **No clip has been sent to kie.ai from this code**, because there was no key when it was written. The request shapes for Seedance 2.5 and Wan 3.0 come from kie.ai's API docs. MAGI-2's doc pages would not load that day, so its fields come from kie.ai's model page and a third-party write-up: treat MAGI-2 as unproven until one clip has run. Expect a short fix-up the first time each model meets the real thing.
+- **No clip has been sent to Revana from this code** either, for the same reason. Its request shapes for Seedance 2.5 and Wan 3.0 come field by field from Revana's own spec (revana.si/openapi.json and /data/models.json, 7 Dec 2026). MAGI-2's entry would not load, so it is sent with the field names the spec gives every video model: unproven until one clip has run. The prices, the request built for each model and mode, how Revana's answers and refusals are read, and moving over when one provider runs out of money were checked by script with the network replaced by a stand-in.
 - Reference videos and reference audio are not offered yet (pictures only). kie.ai bills reference video seconds on top, so that needs its own pricing before it is switched on.
 
 ## Security

@@ -3,8 +3,8 @@ import { CopyButton } from "@/components/app/CopyButton";
 import { Flash } from "@/components/app/Flash";
 import { JobCard } from "@/components/generate/JobCard";
 import type { Profile } from "@/lib/data";
-import { genCreateInvite, genGrant, genSaveSettings, genSetCap, genSetEnabled, genSetInviteActive } from "@/lib/generate/actions";
-import { modelName, usd, usdRate } from "@/lib/generate/models";
+import { genCreateInvite, genGrant, genSaveSettings, genSetCap, genSetEnabled, genSetInviteActive, genSetProvider } from "@/lib/generate/actions";
+import { MODELS, modelName, providerName, ratePerSec, usd, usdRate } from "@/lib/generate/models";
 import type { TeamData } from "@/lib/generate/team";
 import { fmtDay, num } from "@/lib/util";
 
@@ -69,14 +69,54 @@ export function TeamView({ data: d, ok, error }: { data: TeamData; ok?: string; 
             <div className="mt-2 font-mono text-xs leading-5 text-ink-3">At the ceiling nobody can send a clip until next month, or until it is raised.</div>
           </div>
           <div className="card p-4">
-            <div className="label">Provider balance</div>
+            <div className="label">{providerName(d.provider)} balance</div>
             <div className="big-number mt-1 text-3xl font-medium">{d.balanceUsd === null ? "n/a" : usd(d.balanceUsd)}</div>
             <div className="mt-1 font-mono text-xs leading-5 text-ink-3">
               {d.balanceUsd === null
                 ? (d.keyOn ? "Could not read the balance from the provider just now." : "Shows once the provider key is set.")
-                : `${num(Math.round(d.credits ?? 0))} credits left on the account. At zero, clips stop.`}
+                : d.credits !== null
+                  ? `${num(Math.round(d.credits))} credits left on the account. At zero, clips stop.`
+                  : "Left on the account. At zero, clips stop."}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* ---------- who renders the clips ---------- */}
+      <div>
+        <div className="label">Provider · {providerName(d.provider)} in use</div>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-2">
+          New clips go to the provider in use, and the prices creators see are that provider&apos;s. Clips already rendering finish where they started.
+          If the one in use runs out of money and the other has its key set, the generator moves over by itself.
+        </p>
+        <div className="mt-4 grid gap-2 md:grid-cols-2">
+          {d.providers.map((p) => (
+            <div key={p.key} className={`card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 ${p.inUse ? "border-ink" : ""}`}>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">{p.name}</span>
+                  {p.inUse ? <span className="pill-muted">In use</span> : null}
+                </div>
+                <div className="mt-1 font-mono text-xs leading-5 text-ink-3">
+                  {!p.keyOn
+                    ? <>No key yet. Add <span className="text-ink-2">{p.keyName}</span> in Vercel, then redeploy.</>
+                    : p.balanceUsd === null ? "Key set. Could not read the balance just now." : `Key set. ${usd(p.balanceUsd)} left.`}
+                </div>
+                <div className="mt-1 font-mono text-xs text-ink-3">
+                  Seedance 2.5 at 720p: {usdRate(ratePerSec(MODELS[0], "720p", p.key) ?? 0)} a second
+                </div>
+              </div>
+              {!p.inUse && (
+                <form action={genSetProvider}>
+                  <input type="hidden" name="back" value={here} />
+                  <input type="hidden" name="provider" value={p.key} />
+                  <button className="btn-ghost btn-sm disabled:cursor-not-allowed disabled:opacity-40" disabled={!p.keyOn} title={p.keyOn ? undefined : `Set ${p.keyName} first`}>
+                    Switch to {p.name}
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
         </div>
       </div>
 

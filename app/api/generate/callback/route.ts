@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { callbackSigned } from "@/lib/generate/kie";
-import { generatorReady, settle } from "@/lib/generate/server";
+import { canSettle, settle } from "@/lib/generate/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +24,9 @@ export async function POST(request: Request) {
   if (!callbackSigned(taskId, request.headers.get("x-webhook-timestamp"), request.headers.get("x-webhook-signature"))) {
     return NextResponse.json({ code: 401, msg: "bad signature" }, { status: 401 });
   }
-  if (generatorReady()) {
+  if (canSettle()) {
     const admin = createAdminClient();
-    const { data } = await admin.from("gen_jobs").select("id, provider_task_id, est_usd, status, started_at").eq("provider_task_id", taskId).maybeSingle();
+    const { data } = await admin.from("gen_jobs").select("id, provider, provider_task_id, est_usd, status, started_at").eq("provider_task_id", taskId).maybeSingle();
     if (data && data.status === "running") await settle(admin, data);
   }
   return NextResponse.json({ code: 200, msg: "success" });

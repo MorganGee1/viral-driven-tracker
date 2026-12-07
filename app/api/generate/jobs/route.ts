@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { JOB_COLS, generatorReady, getGenContext, listJobs, settleStale, viewsFor, type JobRow } from "@/lib/generate/server";
+import { JOB_COLS, canSettle, getGenContext, listJobs, settleStale, viewsFor, type JobRow } from "@/lib/generate/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   };
 
   let got = await load();
-  if (!older && generatorReady() && (await settleStale(createAdminClient(), got.rows))) got = await load();
+  if (!older && canSettle() && (await settleStale(createAdminClient(), got.rows))) got = await load();
   const { data: budget } = await supabase.rpc("gen_my_budget");
   return NextResponse.json({ jobs: await viewsFor(supabase, got.rows), budget, more: got.full });
 }
