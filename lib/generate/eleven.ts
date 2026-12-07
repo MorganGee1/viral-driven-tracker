@@ -121,6 +121,44 @@ export async function addVoice(name: string, description: string, file: Uint8Arr
   return d.voice_id;
 }
 
+/** One sample of a voice ElevenLabs made up from a description. Not a saved voice yet. */
+export type VoiceSample = { id: string; audio: string; seconds: number };
+
+/** What every sample says, so they can be told apart by voice alone. ElevenLabs needs 100 characters or more. */
+const SAMPLE_LINE = "Okay, so I have to tell you about this. I was not expecting much, but after three weeks I am kind of obsessed. Let me show you what I mean.";
+
+/**
+ * Makes up voices from a written description ("woman in her forties, American, warm, a little raspy") and
+ * returns a few samples to listen to (ElevenLabs calls this voice design). Nothing is saved on the account
+ * until one of them is kept.
+ */
+export async function designVoice(description: string): Promise<VoiceSample[]> {
+  const res = await send("/v1/text-to-voice/design?output_format=mp3_44100_128", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice_description: description, text: SAMPLE_LINE }),
+  }, 55000);
+  if (!res.ok) await fail(res);
+  const d = (await res.json().catch(() => ({}))) as { previews?: { audio_base_64?: string; generated_voice_id?: string; duration_secs?: number }[] };
+  const out = (d.previews ?? [])
+    .filter((p) => p.generated_voice_id && p.audio_base_64 && /^[A-Za-z0-9+/=]+$/.test(p.audio_base_64))
+    .map((p) => ({ id: p.generated_voice_id as string, audio: p.audio_base_64 as string, seconds: Number(p.duration_secs) || 0 }));
+  if (!out.length) throw new ElevenError(0, "no_samples", "ElevenLabs sent no samples back");
+  return out;
+}
+
+/** Keeps one of the samples as a voice on the team's ElevenLabs account. Returns the new voice's id. Uses a voice slot. */
+export async function keepDesignedVoice(name: string, description: string, sampleId: string): Promise<string> {
+  const res = await send("/v1/text-to-voice", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice_name: name, voice_description: description, generated_voice_id: sampleId }),
+  }, 30000);
+  if (!res.ok) await fail(res);
+  const d = (await res.json().catch(() => ({}))) as { voice_id?: string };
+  if (!d.voice_id) throw new ElevenError(0, "no_id", "ElevenLabs kept the sample but gave no voice back");
+  cached = null; // the list has a new voice in it now
+  return d.voice_id;
+}
+
 /** What to tell a creator when a voice cannot be saved. */
 export function saveVoiceFailure(e: unknown): string {
   const status = e instanceof ElevenError ? e.status : 0;
@@ -132,7 +170,7 @@ export function saveVoiceFailure(e: unknown): string {
   if (status === 401 || status === 403) return "The ElevenLabs key is not allowed to save voices. Tell your manager.";
   if (status === 429) return "ElevenLabs is busy right now. Try again in a minute.";
   if (status === -1) return "ElevenLabs did not answer. Try again.";
-  if (status === 400 || status === 422) return `ElevenLabs could not make a voice from this clip: ${detail.slice(0, 240)}`;
+  if (status === 400 || status === 422) return `ElevenLabs could not make this voice: ${detail.slice(0, 240)}`;
   return `The voice could not be saved${detail ? ` (${detail.slice(0, 200)})` : ""}.`;
 }
 

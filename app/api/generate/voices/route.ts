@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { addVoice, listVoices, saveVoiceFailure, voiceFailure } from "@/lib/generate/eleven";
+import { addVoice, keepDesignedVoice, listVoices, saveVoiceFailure, voiceFailure } from "@/lib/generate/eleven";
 import { getGenContext } from "@/lib/generate/server";
 import { Plain, clipForVoice, clipSound, voiceReady } from "@/lib/generate/voice";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,9 +23,11 @@ export async function GET() {
 const bad = (status: number, error: string) => NextResponse.json({ error }, { status });
 
 /**
- * "Save this voice": makes a new voice on the team's ElevenLabs account from one of the creator's own
- * finished clips, so a character whose voice came out right can be given that same voice in every other clip.
- * Only clips made here can be used, never a file from outside, so nobody's real voice can be put in.
+ * Adds a voice to the team's ElevenLabs account, one of two ways.
+ * "Save this voice" makes it from one of the creator's own finished clips, so a character whose voice came
+ * out right can be given that same voice in every other clip. Only clips made here can be used, never a
+ * file from outside, so nobody's real voice can be put in.
+ * "Describe a voice" keeps one of the samples ElevenLabs made up from a written description.
  */
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -44,8 +46,23 @@ export async function POST(request: Request) {
   try { body = (await request.json()) as Record<string, unknown>; } catch { return bad(400, "That request could not be read."); }
   const clipId = String(body.job ?? "");
   const name = String(body.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clipId)) return bad(400, "Which clip?");
   if (name.length < 2) return bad(400, "Give the voice a name.");
+
+  // a voice made up from a description (see the design route): keep the sample the creator chose
+  if (body.sample) {
+    const sampleId = String(body.sample);
+    const description = String(body.description ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(sampleId)) return bad(400, "Pick one of the samples.");
+    if (description.length < 20) return bad(400, "Describe the voice in a sentence or two.");
+    try {
+      const id = await keepDesignedVoice(name, description, sampleId);
+      return NextResponse.json({ voice: { id, name, tags: [], preview: null, own: true } });
+    } catch (e) {
+      return bad(502, saveVoiceFailure(e));
+    }
+  }
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clipId)) return bad(400, "Which clip?");
 
   const found = await clipForVoice(createAdminClient(), ctx.me.id, clipId);
   if ("error" in found) return bad(found.status, found.error);

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { SHAPE, clock, save } from "@/components/generate/JobCard";
+import { VoiceDesigner } from "@/components/generate/VoiceDesigner";
 import { VoicePicker } from "@/components/generate/VoicePicker";
 import { estimateVoiceUsd, modelName, usd } from "@/lib/generate/models";
 import type { Budget, JobView, VoiceOption, VoiceTrack } from "@/lib/generate/types";
@@ -27,6 +28,7 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
   const [voicesError, setVoicesError] = useState<string | null>(null);
   const [voiceId, setVoiceId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [describing, setDescribing] = useState(false);
   const [sending, setSending] = useState<string[]>([]);
   const [problems, setProblems] = useState<Record<string, string>>({});
   // saving a clip's own voice: which clip's form is open, the name typed, and how it went
@@ -158,6 +160,7 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
           </div>
           {voicesError && <div className="mt-1 text-xs leading-relaxed text-rose">{voicesError}</div>}
         </div>
+        <button type="button" onClick={() => { setSaved(null); setDescribing(true); }} className="btn-ghost">Describe a voice</button>
         <button type="button" onClick={() => setPicking(true)} className={voice ? "btn-ghost" : "btn-primary"}>{voice ? "Change voice" : "Pick a voice"}</button>
       </div>
       {saved && (
@@ -246,6 +249,14 @@ export function VoiceStudio({ initialJobs, initialBudget, usdPerMin, startedAt }
         </div>
       )}
 
+      {describing && (
+        <VoiceDesigner onClose={() => setDescribing(false)} onMade={(made) => {
+          setVoices((old) => [made, ...(old ?? []).filter((v) => v.id !== made.id)]);
+          pick(made);
+          setSaved(made.name);
+          setDescribing(false);
+        }} />
+      )}
       {picking && <VoicePicker voices={voices} error={voicesError} pickedId={voiceId} onPick={pick} onClose={() => setPicking(false)} />}
     </div>
   );

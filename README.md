@@ -269,6 +269,8 @@ How it travels: `app/api/generate/voice` checks the clip is theirs and finished 
 
 Save this voice: each clip on the Voice tab also has "Save this voice". It makes a new voice on the team's ElevenLabs account from that clip's sound (an ElevenLabs instant voice clone, `POST /v1/voices/add`), named by the creator, and makes it the voice in use. So when a character comes out sounding right in one clip, that exact voice can be put on every other clip. It costs no credits but uses one of the account's voice slots, and the plan has to include instant voice cloning. Only clips made in the generator can be used, never a file from outside. The voice's description on ElevenLabs says who saved it and from which clip.
 
+Describe a voice: the Voice tab also has "Describe a voice". The creator writes what the voice should sound like, ElevenLabs makes up a few samples (voice design, `POST /v1/text-to-voice/design`), and the one they pick and name is kept on the account (`POST /v1/text-to-voice`) and becomes the voice in use. Making samples saves nothing. Keeping one uses a voice slot. Samples are not booked against a creator's cap.
+
 One voice per clip: the voice changer turns everything spoken in the clip into the chosen voice. A clip with two people talking needs its two halves done separately in an editor.
 
 ### How a clip travels
