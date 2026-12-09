@@ -12,6 +12,7 @@ const PATHS = {
   chevron: "m6 9 6 6 6-6",
   check: "m5 12.5 4.5 4.5L19 7.5",
   out: "M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4m4 4H4",
+  play: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5Zm6 2.3v6.4l5-3.2Z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

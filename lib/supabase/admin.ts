@@ -1,8 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Server-only database client that skips the access rules. Used for two things only: storing a brand's
- * Amazon connection, and the nightly sync that writes sales numbers with nobody signed in.
+ * Server-only database client that skips the access rules. Used where nobody is signed in or the row has
+ * no rule for anyone: storing a brand's Amazon connection, the nightly sync that writes sales numbers, the
+ * generator's own bookkeeping, and the video library (its password row, and reading it for visitors who
+ * typed the password).
  * Never import this into anything that runs in the browser.
  */
 export function createAdminClient() {

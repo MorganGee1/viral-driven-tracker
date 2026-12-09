@@ -30,7 +30,7 @@ function useMenu() {
  * The bar across the top of every page: Home, then every brand you can see, by name. One press to move
  * between brands, on a phone as well (the row slides sideways). Your account sits at the right.
  */
-export function TopBar({ brands, products, me, isTeam, showGenerator }: { brands: NavBrand[]; products: NavProduct[]; me: Me; isTeam: boolean; showGenerator: boolean }) {
+export function TopBar({ brands, products, me, isTeam, showGenerator, showLibrary = false }: { brands: NavBrand[]; products: NavProduct[]; me: Me; isTeam: boolean; showGenerator: boolean; showLibrary?: boolean }) {
   const path = usePathname();
   const account = useMenu();
   const m = path.match(/^\/app\/(brands|products)\/([0-9a-f-]{36})/i);
@@ -65,6 +65,7 @@ export function TopBar({ brands, products, me, isTeam, showGenerator }: { brands
               </div>
               {isTeam && <Link href="/app/team" className={row}><Icon name="people" />Team</Link>}
               {showGenerator && <Link href="/generate" className={row}><Icon name="chart" />Generator</Link>}
+              {showLibrary && <Link href="/library" className={row}><Icon name="play" />Library</Link>}
               <form action="/auth/signout" method="post"><button className={`${row} w-full`}><Icon name="out" />Sign out</button></form>
             </div>
           )}

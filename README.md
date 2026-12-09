@@ -7,6 +7,7 @@ Built from the "In-House Tracking Software" doc (Basic tab). Operated by Viral D
 - App (Discord sign-in only): `/app`
 - Invite links: `/join/<code>`
 - Generator (invite only, same Discord sign-in): `/generate`. See "Generator" below.
+- Library (the owner's videos, opened with a password): `/library`. See "Library" below.
 
 Stack: Next.js 15, Supabase (Postgres + Discord sign-in), Tailwind 4, Vercel.
 
@@ -290,6 +291,47 @@ One voice per clip: the voice changer turns everything spoken in the clip into t
 - **No sound has been sent to ElevenLabs from this code.** The key was added to the live site only, where it cannot be read back. The request follows ElevenLabs' API reference (7 Dec 2026). Checked by script with the network replaced by a stand-in: the voice list, the request, refusals, a whole voice change for a Kie clip and a Revana clip, and each way it can fail. Taking the sound out of a clip was checked against real video files: it comes out byte for byte the same as ffmpeg's own copy. The database script was run twice on a local Postgres.
 - Reference videos and reference audio are not offered yet (pictures only). kie.ai bills reference video seconds on top, so that needs its own pricing before it is switched on.
 
+## Library
+
+The owner's own video library, at `/library`. Folders, and Loom links inside them. A film is never copied or uploaded here: the library keeps the link and plays it inside the page, so it costs nothing to run and there is no size limit.
+
+Two kinds of people open it:
+
+- **The owner**, signed in with Discord, gets in without a password and runs it. Account menu in the tracker, or "Library" in the generator's top bar.
+- **Everyone else** types the library password. They do not sign in to anything and see nothing else on the site. One password for the whole library: anyone who has it can watch everything in it.
+
+### What the owner does
+
+1. Makes a folder (one per course works well).
+2. Pastes Loom links into it, one per line, up to 200 at a time. Each video takes its name, still picture and length from Loom. To name one yourself, put the name in front of the link: `Module 2: Hooks | https://www.loom.com/share/…` (a tab from a sheet works too). Links already in the folder are skipped, and lines with no link are listed back by number.
+3. Orders them with the arrows, or "Sort by title" in Folder settings (numbers are read as numbers, so Module 2 comes before Module 10). Edit changes a video's title, link, notes and folder.
+4. Sets the password on the library's front page and sends it with the link.
+
+In Loom, each video has to be viewable by anyone with the link. One kept to the workspace only plays for people signed in to that workspace.
+
+YouTube, Vimeo, Google Drive and Wistia links play inside the page as well, and so does a plain `.mp4` address. Any other link is kept and opens in a new tab.
+
+### What a visitor gets
+
+The folders with a progress bar each, a folder's videos in order with a tick on the ones watched, search across titles, and a player page with "Done, next video". Progress is kept in the visitor's own browser, because people who share a password have no account to hang it on.
+
+### The lock
+
+- The password is stored as a salted scrypt hash. It cannot be read back, by anyone. Lose it and you set a new one.
+- A browser that types it right gets a cookie that lasts 30 days, signed with a key kept in the database. Changing the password, or closing the library, replaces that key, so everyone who was in is locked out at once.
+- Eight wrong tries from one visitor (80 from everyone together) inside 15 minutes and the form stops answering for 15 minutes, right password or not.
+- With no password set, nobody but the owner gets in.
+
+### Switching it on
+
+Run `supabase/2026-12-09-library.sql` once (Supabase > SQL Editor > paste > Run). It only adds tables. `SUPABASE_SERVICE_ROLE_KEY` has to be set in Vercel, which it already is for the Amazon sync: visitors are not signed in, so the server reads the library for them after checking the password.
+
+`lib/library/links.ts` reads a pasted link (no network, tested on its own). `lib/library/gate.ts` is the password and the cookie. `lib/library/server.ts` is every read, and each one checks the visitor is allowed in first. `lib/library/actions.ts` is every change. `components/library/` and `app/library/` are the screens.
+
+### What has and has not been run
+
+Run end to end in a browser against a stand-in database on 9 December 2026: making folders, pasting a list, moving, sorting, editing, deleting, setting and changing the password, a visitor getting in and being locked out, the wrong-try limit, search, the player and progress. Not yet run against real Loom links from here (this build machine cannot reach Loom), so the first real paste is the test of names and pictures arriving.
+
 ## Security
 
 Checked on 20 November 2026 against the live project. What holds it together:
@@ -300,6 +342,7 @@ Checked on 20 November 2026 against the live project. What holds it together:
 - **Invite and connect links** are unguessable (64-bit and 160-bit codes). Connect links work once and expire.
 - **The Amazon sign-in** carries a random state in an httpOnly cookie, so nobody can finish a connection they did not start.
 - **Messages in the address** (`?ok=` / `?error=`) are signed (`lib/flash.ts`) and the middleware drops any the app did not write, so a hand-made link cannot put words in the app's mouth. `FLASH_SECRET` is optional: without it the signature uses `CRON_SECRET`.
+- **The library** (`/library`) is the one part people reach without signing in. Its tables have no rule for a signed-out visitor at all, and only the owner has a rule for folders and videos. The password row has no rule for anybody. Visitors are read for by the server, after it has checked their pass (see "Library").
 - **Headers** on every page (`next.config.ts`): no framing by other sites, no content-type guessing, forms post only to this site, a tight referrer, and no camera, microphone, location or payment prompts.
 
 Things only the owner can do, outside the code: keep two-step sign-in on for Vercel, Supabase, GitHub, Discord and Amazon; keep email sign-in switched off in Supabase (Discord only); switch creator invite links off when onboarding is done.

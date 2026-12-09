@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="app-theme flex min-h-screen flex-col bg-bg">
       <TopBar brands={brands.map((b) => ({ id: b.id, name: b.name }))} products={products.map((p) => ({ id: p.id, brand_id: p.brand_id }))}
-        isTeam={team} showGenerator={canGenerate === true}
+        isTeam={team} showGenerator={canGenerate === true} showLibrary={me.role === "owner"}
         me={{ username: me.username, avatar_url: me.avatar_url, roleLabel: ROLE_LABEL[me.role] }} />
       <main className="flex-1">{children}</main>
     </div>

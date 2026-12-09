@@ -20,6 +20,7 @@ export default async function GenerateLayout({ children }: { children: React.Rea
         <GenLogo />
         <GenNav owner={ctx.owner} voice={voiceReady()} />
         <div className="ml-auto flex items-center gap-4 text-sm text-ink-2">
+          {ctx.owner && <Link href="/library" className="hidden transition-colors hover:text-ink sm:block">Library</Link>}
           <Link href="/app" className="hidden transition-colors hover:text-ink sm:block">Tracker</Link>
           <div className="hidden items-center gap-2 md:flex">
             {me.avatar_url ? <img src={me.avatar_url} alt="" className="h-7 w-7 rounded-full" /> : <div className="h-7 w-7 rounded-full bg-line-2" />}
